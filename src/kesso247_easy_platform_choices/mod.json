@@ -1,0 +1,55 @@
+{
+    "dependencies": null,
+    "incompatibilities": null,
+    "modId": "kesso247_easy_platform_choices",
+    "options": null,
+    "params": [
+        {
+            "key": "epc_ctrl",
+            "name": "Ctrl + click: alternative platform",
+            "tooltip": "On: Ctrl + click a platform to add or remove an alternative for the selected stop. Off: Ctrl + click is a normal click.",
+            "uiType": "Button",
+            "values": [
+                "On",
+                "Off"
+            ],
+            "defaultIndex": 0
+        },
+        {
+            "key": "epc_shift",
+            "name": "Shift + click: move stop",
+            "tooltip": "On: Shift + click a platform to move the selected stop to it. The stop order does not change. Off: Shift + click is a normal click.",
+            "uiType": "Button",
+            "values": [
+                "On",
+                "Off"
+            ],
+            "defaultIndex": 0
+        },
+        {
+            "key": "epc_debug",
+            "name": "Debug log",
+            "tooltip": "On: the mod writes each click to the game log (stdout.txt). Use it to report a problem.",
+            "uiType": "Button",
+            "values": [
+                "Off",
+                "On"
+            ],
+            "defaultIndex": 0
+        }
+    ],
+    "postRunScript": {
+        "fileName": ""
+    },
+    "preRunScript": {
+        "fileName": ""
+    },
+    "revision": 1,
+    "runScript": {
+        "fileName": ""
+    },
+    "severityAdd": "None",
+    "severityRemove": "None",
+    "cosmetic": true,
+    "visible": true
+}

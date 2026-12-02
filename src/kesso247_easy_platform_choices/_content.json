@@ -1,0 +1,21 @@
+{
+    "archives": null,
+    "files": [
+        "easy_platform_choices/gui/actions.lua",
+        "easy_platform_choices/gui/buttons.css.lua",
+        "easy_platform_choices/gui/buttons.lua",
+        "easy_platform_choices/gui/editor.lua",
+        "easy_platform_choices/gui/epc_arrow@2x.tga",
+        "easy_platform_choices/gui/epc_caret@2x.tga",
+        "easy_platform_choices/gui/epc_frame@2x.tga",
+        "easy_platform_choices/gui/epc_no_entry@2x.tga",
+        "easy_platform_choices/gui/epc_square@2x.tga",
+        "easy_platform_choices/gui/install.lua",
+        "easy_platform_choices/gui/install.res.lua",
+        "easy_platform_choices/gui/install.script.lua",
+        "easy_platform_choices/gui/log.lua",
+        "easy_platform_choices/gui/look.lua",
+        "easy_platform_choices/gui/platforms.lua",
+        "easy_platform_choices/gui/settings.lua"
+    ]
+}

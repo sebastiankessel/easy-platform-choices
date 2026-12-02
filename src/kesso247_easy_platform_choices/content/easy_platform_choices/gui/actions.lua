@@ -1,0 +1,143 @@
+--- What a platform button click does (spec "What each button does"), and doing it through the editor's own
+-- CommonActionParams functions. resolve is pure; apply calls the game.
+--
+-- Platform = { group, station, terminal, flat, entity } (station and terminal 1-based indices, entity = the
+-- station entity). Action = { kind, stop, insert_after, add, drop_alt, reason }:
+--   new_line    cp.newLine
+--   add         cp.addStop after insert_after (nil = append)
+--   change_main cp.changeMainTerminal of stop
+--   move        cp.moveStop of stop, then select it again
+--   toggle_alt  cp.selectAlternativeTerminal of stop (add or remove)
+--   remove      cp.removeStop of stop (a plain click on the selected stop's own platform)
+--   none        nothing; reason says why ("no_line", "no_stop", "other_station", "is_main", "already",
+--               "last_stop"); for a
+--               Ctrl click on the wrong platform also stop and group, the stop it was about
+-- drop_alt marks a change_main/move onto one of the stop's own alternatives: the game keeps that platform in
+-- the alternatives, so the caller removes it afterwards (a second edit in the same click would be lost: each
+-- game function commits a copy of lineState:old(), which updates a frame later).
+local editor = require("kesso247_easy_platform_choices::/easy_platform_choices/gui/editor.lua")
+
+local actions = {}
+
+local function is_main(stop, p)
+	return stop.group == p.group and stop.station == p.station and stop.terminal == p.terminal
+end
+
+local function is_alt(stop, p)
+	if stop.group ~= p.group then return false end
+	for _, a in ipairs(stop.alts or {}) do
+		if a.station == p.station and a.terminal == p.terminal then return true end
+	end
+	return false
+end
+
+local function last_stop(ed)
+	local last = nil
+	for i, s in ipairs(ed.stops) do
+		if s then last = i end
+	end
+	return last
+end
+
+local function stop_count(ed)
+	local count = 0
+	for _, s in ipairs(ed.stops) do
+		if s then count = count + 1 end
+	end
+	return count
+end
+
+local function any_stop(ed)
+	return #ed.stops > 0
+end
+
+-- with drop_alt when p is one of stop's alternatives
+local function onto(kind, n, stop, p)
+	if is_alt(stop, p) then return { kind = kind, stop = n, drop_alt = true } end
+	return { kind = kind, stop = n }
+end
+
+--- The action for a click on platform p. mods = {ctrl, shift} held at the click; enabled = {ctrl, shift} from
+-- the mod's settings (nil or a nil field = on). A switched-off modifier counts as not held.
+function actions.resolve(ed, p, mods, enabled)
+	enabled = enabled or {}
+	local ctrl = mods.ctrl and enabled.ctrl ~= false
+	local shift = mods.shift and enabled.shift ~= false
+
+	if not any_stop(ed) then
+		if ed.creating then return { kind = "new_line" } end
+		return { kind = "none", reason = "no_line" }
+	end
+
+	local n = ed.selected
+	if n ~= nil and not ed.stops[n] then n = nil end -- stale: past the end, or a waypoint
+
+	if ctrl then
+		local t = n or last_stop(ed)
+		if t == nil then return { kind = "none", reason = "no_stop" } end
+		local stop = ed.stops[t]
+		-- stop and group say which stop the click was about, for the message (R2)
+		if stop.group ~= p.group then return { kind = "none", reason = "other_station", stop = t, group = stop.group } end
+		if is_main(stop, p) then return { kind = "none", reason = "is_main", stop = t, group = stop.group } end
+		return { kind = "toggle_alt", stop = t, add = not is_alt(stop, p) }
+	end
+
+	if shift and n then
+		local stop = ed.stops[n]
+		if is_main(stop, p) then return { kind = "none", reason = "already" } end
+		return onto("move", n, stop, p)
+	end
+
+	if n then
+		local stop = ed.stops[n]
+		if stop.group == p.group then
+			if is_main(stop, p) then
+				-- a second click on the selected stop's own platform removes it (user, 2026-12-01); never the only
+				-- stop: the game's removeStop then deletes the whole line
+				if stop_count(ed) <= 1 then return { kind = "none", reason = "last_stop", stop = n } end
+				return { kind = "remove", stop = n }
+			end
+			return onto("change_main", n, stop, p)
+		end
+		return { kind = "add", insert_after = n }
+	end
+
+	return { kind = "add" }
+end
+
+--- The game's LineUtil.StationSelectionDetails of platform p.
+function actions.details(p)
+	return {
+		stationGroup = p.group,
+		stationIndex1 = p.station,
+		station = p.entity,
+		terminalIndex1 = p.terminal,
+		flatStationTerminalIndex1 = p.flat,
+	}
+end
+
+--- Does action a for platform p through the editor's own functions.
+function actions.apply(cp, ed, p, a)
+	local kind = a.kind
+	if kind == "new_line" then
+		cp.newLine(actions.details(p), {})
+	elseif kind == "add" then
+		cp.addStop(actions.details(p), a.insert_after) -- inserts at insert_after + 1; nil appends
+	elseif kind == "change_main" then
+		cp.changeMainTerminal(a.stop, p.station, p.terminal)
+	elseif kind == "move" then
+		cp.moveStop(editor.stop_details(cp, a.stop), actions.details(p))
+		cp.switchMode({ "SEGMENT", a.stop }) -- the game's moveStop clears the selection (probe, build 40444)
+	elseif kind == "remove" then
+		cp.removeStop(editor.stop_details(cp, a.stop)) -- the game checks protected stops and says so itself
+	elseif kind == "toggle_alt" then
+		cp.selectAlternativeTerminal(a.stop, p.station, p.terminal, a.add)
+	end
+end
+
+--- Selects stop n, as the game's line list does: the editor then inserts after it.
+function actions.select(cp, n)
+	cp.switchMode({ "SEGMENT", n })
+end
+
+return actions

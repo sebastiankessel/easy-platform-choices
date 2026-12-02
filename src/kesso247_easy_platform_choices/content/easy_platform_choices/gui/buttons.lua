@@ -1,0 +1,649 @@
+--- The platform buttons on the line editor's map icons (spec "Design"; layout from the probe, build 40444,
+-- .planning/01-probe-results.md).
+--
+-- Far out, one row of buttons below each station group's icon. Zoomed in, the game swaps that icon for one per
+-- terminal: one button above each terminal's icon, side by side where two terminals' icons overlap on screen
+-- (both kerbs of a bus stop). Arrows follow the camera: a main-thread tick in a wrapper of the editor window
+-- projects each platform's stopping direction onto the screen (the HUD icons render on worker threads, where
+-- the camera can't be read).
+--
+-- buttons.master(draw_previous) -> the recipe that replaces LineVehicleManagerHudIconMaster
+-- buttons.window(draw_previous) -> the recipe that wraps ManagerWindowContent (the main-thread tick)
+-- buttons.row_layout(count)     -> {rows, per_row}, at most 6 per row
+-- buttons.shows(mode, creating) -> whether the buttons show in this editor mode (spec "When the buttons show")
+local P = "kesso247_easy_platform_choices::/easy_platform_choices/gui/"
+local actions = require(P .. "actions.lua")
+local editor = require(P .. "editor.lua")
+local log = require(P .. "log.lua")
+local look = require(P .. "look.lua")
+local platforms = require(P .. "platforms.lua")
+local settings = require(P .. "settings.lua")
+
+local buttons = {}
+
+local ARROW = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_arrow.tga"
+-- a platform the line can't use: a no-entry sign, so it differs from a usable one in shape, not only shade (R5)
+local NO_ENTRY = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_no_entry.tga"
+local NO_ENTRY_COLOR = { 1, 0.45, 0.4, 1 }
+local CARET = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_caret.tga" -- under a collapsed pill
+local PER_ROW = 6
+
+function buttons.row_layout(count)
+	if count <= 0 then return { rows = 0, per_row = 0 } end
+	local rows = math.ceil(count / PER_ROW)
+	return { rows = rows, per_row = math.ceil(count / rows) }
+end
+
+-- Far out, each station's row collapses to a pill (Task 8). Camera distance in metres, read on the main thread
+-- (api.gui.camera.getCameraData().z, probe 6); a band between the two values keeps it from flickering. Starting
+-- values, tuned in game: the debug log prints the distance at each switch.
+buttons.COLLAPSE_AT = 1000 -- Task 8 R1: 1500 was too late (switches logged at 1525-1585 m)
+buttons.EXPAND_AT = 800
+
+function buttons.collapsed(distance, was)
+	if distance == nil then return false end
+	if was then return distance > buttons.EXPAND_AT end
+	return distance > buttons.COLLAPSE_AT
+end
+
+function buttons.shows(mode, creating)
+	local m = mode or {}
+	if m[1] == "SEGMENT" then return m[2] ~= -1 end
+	if m[1] == "MAIN" then return creating == true end
+	return false
+end
+
+-- the line as text, for the debug log: "1:group/station/terminal+alt[s/t] 2:waypoint ..."
+local function path_text(ed)
+	local parts = {}
+	for i, s in ipairs(ed.stops) do
+		if s then
+			local alts = {}
+			for _, a in ipairs(s.alts) do alts[#alts + 1] = a.station .. "/" .. a.terminal end
+			parts[#parts + 1] = i .. ":" .. tostring(s.group) .. "/" .. tostring(s.station) .. "/" .. tostring(s.terminal)
+				.. (#alts > 0 and ("+alt[" .. table.concat(alts, ",") .. "]") or "")
+		else
+			parts[#parts + 1] = i .. ":waypoint"
+		end
+	end
+	return table.concat(parts, " ")
+end
+buttons.path_text = path_text
+
+-- a station group's name (its NAME component), for messages that say which station to pick (R2)
+local function name_of(group)
+	if group == nil then return nil end
+	local ok, c = pcall(api.engine.getComponent, group, api.type.ComponentType.NAME)
+	if ok and c and c.name then return c.name end
+	return "#" .. tostring(group)
+end
+
+local function key_of(p) return tostring(p.group) .. ":" .. tostring(p.flat) end
+
+local function road_less(p) -- harbours and airports keep their buttons centred
+	local c = p.carriers or {}
+	local E = api.type.enum.Carrier
+	return c[E.WATER] or c[E.AIR] or false
+end
+
+-- Screen state, written on the main thread (hover, click, the window's tick) and read while drawing.
+local seen = {}         -- key -> platform drawn recently
+local angle = {}        -- key -> screen angle of the stopping direction, degrees, clockwise from right
+local spos = {}         -- key -> screen position of the stopping point
+local shift_of = {}     -- key -> sideways shift of its zoomed-in button, in button widths from centred
+-- key -> { ref, p }: the node ref around the game's own terminal icon, whose screen box says where the icon is.
+-- Works for every carrier (rail has no world position from the API) and follows the camera (Task 7, R9).
+local icons = {}
+local zoomed_out = false -- buttons.collapsed, from the window's tick
+local opened = {}        -- group -> { hovering, left = frame }: a pill opened by hovering it
+local frame = 0
+local screen_version = 0
+
+-- An icon's step timer runs while it is mounted, but the icon only re-renders on change, so "last drawn" goes
+-- stale. The terminal icons' timers count ticks; the group icon's timer checks them (probe A8).
+local terminal_ticks = {} -- group -> ticks of its terminal icons' timers
+local group_poll = {}     -- group -> { ticks, misses }
+local function terminal_icons_showing(group)
+	local g = group_poll[group]
+	return g ~= nil and g.misses < 3
+end
+local function poll_terminal_icons(group)
+	local t = terminal_ticks[group] or 0
+	local g = group_poll[group] or { ticks = -1, misses = 99 }
+	if g.ticks ~= t then g.ticks, g.misses = t, 0 else g.misses = g.misses + 1 end
+	group_poll[group] = g
+end
+
+-- Some groups have a second station-level icon (probe A10): only one draws the row, the icon whose entity is
+-- the group, else the first one whose timer ticks; another takes over once the owner's timer is quiet.
+local icon_group = {} -- "entity:index" -> station group
+local row_owner = {}  -- group -> { ikey, stale }
+local function owns_row(ikey)
+	local g = icon_group[ikey]
+	local o = g and row_owner[g]
+	return o == nil or o.ikey == ikey
+end
+local function claim_row(group, ikey)
+	local o = row_owner[group]
+	local prefix = tostring(group) .. ":"
+	local own = ikey:sub(1, #prefix) == prefix
+	local o_own = o ~= nil and o.ikey:sub(1, #prefix) == prefix
+	if o == nil or o.ikey == ikey or o.stale > 6 or (own and not o_own) then
+		row_owner[group] = { ikey = ikey, stale = 0 }
+	else
+		o.stale = o.stale + 1
+	end
+end
+
+local atan2 = math.atan2 or math.atan
+
+-- Main thread only. Projects each recent platform's stopping point, and a point 8 m further along its
+-- stopping direction, onto the screen; stores the angle and the sideways shifts of overlapping icons.
+local function update_screen()
+	local cam = api.gui.camera
+	local changed = false
+	local okd, data = pcall(cam.getCameraData)
+	local distance = okd and data and data.z or nil
+	local now = buttons.collapsed(distance, zoomed_out)
+	if now ~= zoomed_out then
+		zoomed_out = now
+		changed = true
+		if settings.debug() then log.say("zoom: " .. (now and "collapsed" or "expanded") .. " at distance " .. tostring(distance)) end
+	end
+	for group, o in pairs(opened) do
+		if not o.hovering and frame - o.left > 12 then -- R3: about 0.2 s after the mouse leaves (0.5 s was too long)
+			opened[group] = nil
+			changed = true
+		end
+	end
+	for k, p in pairs(seen) do
+		if p.pos then
+			local a = cam.world2Screen(api.type.Vec3f.new(p.pos.x, p.pos.y, p.pos.z))
+			spos[k] = { x = a.x, y = a.y }
+			local len = p.tangent and math.sqrt(p.tangent.x * p.tangent.x + p.tangent.y * p.tangent.y) or 0
+			if len > 0 then
+				local b = cam.world2Screen(api.type.Vec3f.new(p.pos.x + 8 * p.tangent.x / len,
+					p.pos.y + 8 * p.tangent.y / len, p.pos.z))
+				local deg = math.deg(atan2(b.y - a.y, b.x - a.x))
+				local old = angle[k]
+				if old == nil or math.abs(((deg - old + 180) % 360) - 180) > 2 then
+					angle[k] = deg
+					changed = true
+				end
+			end
+		end
+	end
+	-- where each mounted terminal icon is on screen now (bottom centre of the game's icon)
+	local at = {}
+	for k, e in pairs(icons) do
+		-- an unmounted icon's ref has expired: get() on it makes the game log a stack trace, so ask first
+		local ok, pos = pcall(function()
+			if e.ref:hasExpired() then return nil end
+			local node = e.ref:get()
+			return node and node:getPosition(0.5, 1.0)
+		end)
+		if ok and pos then at[k] = { x = pos.x, y = pos.y, p = e.p, near = { 52, 60 } } else icons[k] = nil end
+	end
+	-- Task 9: a selected stop's icon gets the game's name label, which widens its box and moved its centre, so bus
+	-- buttons slid onto each other. A platform with a stopping point on the street uses that point instead (as in
+	-- Task 7); the icon box stays for trains, which have none.
+	for k, e in pairs(at) do
+		local w = spos[k]
+		if e.p.pos and w then at[k] = { x = w.x, y = w.y, p = e.p, near = { 160, 120 } } end
+	end
+	-- terminal icons of one station that overlap on screen: their buttons side by side, left to right as the icons
+	-- appear (one button width apart), so the order follows the camera as it turns
+	local new_shift = {}
+	for k, me in pairs(at) do
+		local s = 0
+		if not road_less(me.p) then
+			local cluster = {}
+			for k2, o in pairs(at) do
+				if o.p.group == me.p.group and not road_less(o.p)
+					and math.abs(o.x - me.x) < me.near[1] and math.abs(o.y - me.y) < me.near[2] then
+					cluster[#cluster + 1] = { x = o.x, flat = o.p.flat, k = k2 }
+				end
+			end
+			table.sort(cluster, function(u, v) if u.x ~= v.x then return u.x < v.x end return u.flat < v.flat end)
+			for r, c in ipairs(cluster) do if c.k == k then s = 2 * (r - 1) - (#cluster - 1) end end
+		end
+		new_shift[k] = s
+	end
+	local moved = {}
+	for k, v in pairs(new_shift) do
+		if shift_of[k] ~= v then
+			shift_of[k] = v
+			changed = true
+			local e = at[k]
+			moved[#moved + 1] = string.format("%s at %d,%d by %s -> %d", k, math.floor(e.x), math.floor(e.y),
+				e.near[1] == 160 and "street" or "icon", v)
+		end
+	end
+	if #moved > 0 and settings.debug() then
+		table.sort(moved)
+		log.say("layout: " .. table.concat(moved, "; "))
+	end
+	for k in pairs(shift_of) do
+		if new_shift[k] == nil then shift_of[k] = nil end
+	end
+	if changed then screen_version = screen_version + 1 end
+end
+
+-- Work for the window's tick: a click's line logged again once the editor has applied it (the editor
+-- updates lineState a moment later), and the alternative the game keeps after a stop moves onto it.
+local settle = nil -- { cp, frames, text }
+local drop = nil   -- { cp, stop, p, old, frames, removed, added }: a stop moved onto one of its alternatives
+local watch = nil  -- { cp, text, quiet }: the debug log's view of the line
+
+local function after_click()
+	if settle and settle.frames > 0 then
+		settle.frames = settle.frames - 1
+		if settle.frames == 0 then
+			local ok, ed = pcall(editor.snapshot, settle.cp)
+			if ok then log.say("click: settled " .. path_text(ed) .. " selected=" .. tostring(ed.selected)) end
+			settle = nil
+		end
+	end
+	if drop then
+		drop.frames = drop.frames - 1
+		local ok, ed = pcall(editor.snapshot, drop.cp)
+		local s = ok and ed.stops[drop.stop] or nil
+		local p, old = drop.p, drop.old
+		local function has_alt(station, terminal)
+			for _, a in ipairs(s.alts) do
+				if a.station == station and a.terminal == terminal then return true end
+			end
+			return false
+		end
+		-- one edit per step: each game function commits a copy of lineState:old(), which updates a frame later
+		if s == nil or s.group ~= p.group or s.station ~= p.station or s.terminal ~= p.terminal then
+			if drop.frames <= 0 then drop = nil end
+		elseif has_alt(p.station, p.terminal) then
+			if not drop.removed then
+				drop.cp.selectAlternativeTerminal(drop.stop, p.station, p.terminal, false)
+				drop.removed = true
+				if settings.debug() then log.say("click: removed the new platform from the alternatives") end
+			elseif drop.frames <= 0 then
+				drop = nil
+			end
+		elseif old and not has_alt(old.station, old.terminal) and not drop.added then
+			drop.cp.selectAlternativeTerminal(drop.stop, old.station, old.terminal, true)
+			drop.added = true
+			if settings.debug() then log.say("click: kept the old platform as an alternative") end
+		else
+			drop = nil
+		end
+	end
+	-- debug log: a line change that no click of ours made in the last second (the game's own clicks, other mods)
+	if watch then
+		watch.quiet = watch.quiet + 1
+		local ok, ed = pcall(editor.snapshot, watch.cp)
+		if ok then
+			local text = path_text(ed)
+			if text ~= watch.text then
+				if watch.text ~= nil and watch.quiet > 60 then
+					log.say("line changed without a click of ours: " .. watch.text .. " -> " .. text)
+				end
+				watch.text = text
+			end
+		end
+	end
+end
+
+local function click(cp, p)
+	local mods = {
+		shift = api.gui.inputAction.modifierOnlyActionIsActive("IA_PRECISION_MODE"),
+		ctrl = api.gui.inputAction.modifierOnlyActionIsActive("IA_SECONDARY_MODE"),
+	}
+	-- the game adds the hovered station when a map click reaches it; ours must be the only one (Task 7 run 1:
+	-- clicks on a platform of the same station sometimes added a stop)
+	pcall(function() cp.addStopHoveredStationRef:set(nil) end)
+	local ed = editor.snapshot(cp)
+	p = buttons.refresh(p, ed) -- the station may have been rebuilt since the button was drawn
+	if p == nil then
+		log.once("click on a platform that no longer exists")
+		return
+	end
+	local a = actions.resolve(ed, p, mods, settings.modifiers())
+	local debug = settings.debug()
+	if debug then
+		log.say("click: platform " .. p.flat .. " (group " .. p.group .. " station " .. p.station .. " terminal "
+			.. p.terminal .. ") shift=" .. tostring(mods.shift) .. " ctrl=" .. tostring(mods.ctrl) .. " selected="
+			.. tostring(ed.selected) .. " -> " .. a.kind .. (a.reason and (" " .. a.reason) or ""))
+		log.say("click: before " .. path_text(ed))
+	end
+	if debug then
+		watch = watch and watch.cp == cp and watch or { cp = cp, text = path_text(ed), quiet = 0 }
+		watch.quiet = 0
+	end
+	if a.kind == "none" then
+		local key = look.feedback_key(a.reason)
+		if key then cp.addFeedback(look.fill(_(key), { stop = a.stop, name = name_of(a.group) }), "Error", nil, 1) end
+		return
+	end
+	actions.apply(cp, ed, p, a)
+	if a.drop_alt then
+		-- the stop's platform until now stays as an alternative (user, 2026-12-01)
+		local s = ed.stops[a.stop]
+		drop = { cp = cp, stop = a.stop, p = p, old = { station = s.station, terminal = s.terminal }, frames = 90 }
+	end
+	if debug then settle = { cp = cp, frames = 20 } end
+end
+
+local function safely(name, fn, ...)
+	local ok, err = pcall(fn, ...)
+	if not ok then log.once(name .. " failed: " .. tostring(err)) end
+end
+
+-- a station group's stations and their terminal counts: changes when a station is rebuilt (its entities are
+-- replaced) or gets more platforms (final review, Important 2)
+function buttons.structure_key(group)
+	local ok, key = pcall(function()
+		local sg = api.engine.getComponent(group, api.type.ComponentType.STATION_GROUP)
+		local parts = {}
+		for i, station in ipairs(sg and sg.stations or {}) do
+			local st = api.engine.getComponent(station, api.type.ComponentType.STATION)
+			parts[i] = tostring(station) .. "/" .. tostring(st and st.terminals and #st.terminals or 0)
+		end
+		return table.concat(parts, ",")
+	end)
+	return ok and key or "?"
+end
+
+--- Platform p as the engine has it now (same station and terminal index), or nil when it is gone: a click
+-- must not send a station entity that a rebuild replaced.
+function buttons.refresh(p, ed)
+	for _, q in ipairs(platforms.list(p.group, ed)) do
+		if q.station == p.station and q.terminal == p.terminal then return q end
+	end
+	return nil
+end
+
+-- the engine reads for a group's buttons, kept while the line, its selection and the station stay the same
+local cache = {}
+local renders = 0
+local function list_of(group, ed, sig)
+	sig = sig .. "|" .. buttons.structure_key(group)
+	local hit = cache[group]
+	if hit and hit.sig == sig and renders - hit.at < 600 then return hit.list end
+	local list = platforms.list(group, ed)
+	cache[group] = { sig = sig, at = renders, list = list }
+	return list
+end
+
+-- everything the buttons depend on, so an icon re-renders when it changes (read in a step timer: engine
+-- reads only)
+local function signature(cp, ikey, index)
+	local group = icon_group[ikey]
+	if group ~= nil then
+		if index >= 0 then
+			terminal_ticks[group] = (terminal_ticks[group] or 0) + 1
+		else
+			poll_terminal_icons(group)
+			claim_row(group, ikey)
+		end
+	end
+	local m = cp.getModeState() or {}
+	local ed = editor.snapshot(cp)
+	local c = ed.color
+	return tostring(m[1]) .. ":" .. tostring(type(m[2]) == "number" and m[2] or "") .. ":" .. tostring(ed.creating)
+		.. ":" .. (c and string.format("%.3f,%.3f,%.3f", c.r, c.g, c.b) or "-") .. ":" .. screen_version
+		.. ":" .. tostring(group ~= nil and index < 0 and terminal_icons_showing(group)) .. ":" .. tostring(owns_row(ikey))
+		.. ":" .. path_text(ed)
+end
+
+local registered = nil
+
+local function register()
+	if registered then return registered end
+	local react = require("::/gui/main/react.lua")
+	local builtin = require("::/gui/main/builtin.lua")
+	local styleutil = require("::/gui/main/styleutil.tl")
+
+	local function style(t) return styleutil.makeStyle(t) end
+
+	local Button = react.RegisterRecipe("EpcPlatformButton", function(params)
+		local p, cp, b = params.p, params.cp, params.b
+		react.onMouseEvent(function(evt)
+			safely("hover", function()
+				if evt.type == api.gui.mouse.Event.Type.Entered then
+					if opened[p.group] then opened[p.group].hovering = true end
+					seen[key_of(p)] = p
+					update_screen()
+					cp.addStopHoveredStationRef:set(actions.details(p))
+				elseif evt.type == api.gui.mouse.Event.Type.Exited then
+					if opened[p.group] then opened[p.group].hovering, opened[p.group].left = false, frame end
+					cp.addStopHoveredStationRef:set(nil)
+				end
+			end)
+			return false
+		end)
+		-- after the hook, everything guarded: an error here must not drop the game's UI (final review, Important 1)
+		local ok, node = pcall(function()
+		local fg = style{ color = b.text }
+		-- line 1: number, "alt", no-entry sign, arrow; line 2 (rail): the platform length, small. Narrow, so
+		-- neighbouring platforms' buttons overlap less (run 3)
+		local top = { builtin.TextView{ meta = { class = "epc-num, font-scale-title-4", styleSheet = fg },
+			text = tostring(p.flat) } }
+		if b.mark == "alt" then
+			top[#top + 1] = builtin.TextView{ meta = { class = "epc-mark", styleSheet = fg }, text = "alt" }
+		end
+		if b.dim then
+			top[#top + 1] = builtin.ImageView{ meta = { class = "epc-arrow", styleSheet = style{ color = NO_ENTRY_COLOR } },
+				path = NO_ENTRY, scaling = builtin.type.ImageViewScaling.AutoFit }
+		end
+		if params.rotation then
+			top[#top + 1] = builtin.ImageView{ meta = { class = "epc-arrow", styleSheet = fg }, path = ARROW,
+				rotation = params.rotation, scaling = builtin.type.ImageViewScaling.AutoFit }
+		end
+		local lines = { builtin.BoxLayout{ meta = { class = "epc-line" }, orientation = builtin.type.Orientation.Horizontal,
+			children = top } }
+		if p.length and p.length > 0 then
+			lines[#lines + 1] = builtin.TextView{ meta = { class = "epc-len", styleSheet = fg },
+				text = string.format("%dm", math.floor(p.length + 0.5)) }
+		end
+		local inner = builtin.BoxLayout{ children = lines }
+		-- an alternative: dark fill with a one-pixel border in the line colour (borderImage, as the game draws its
+		-- own stop numbers); every button gets an explicit border colour, transparent when it has none (probe A12)
+		local bstyle = style{ backgroundColor1 = b.fill, borderColor = b.ring or { 0, 0, 0, 0 } }
+		local tip = {}
+		for i, line in ipairs(b.tooltip or { { text = b.tooltip_key } }) do
+			tip[i] = (line.label and (_(line.label) .. " ") or "")
+				.. look.fill(_(line.text), { stop = line.stop, name = name_of(line.group) })
+		end
+		-- each clickable in its own HudIconChildConfig, as the game's own HUD buttons are
+		local function hud(item)
+			return builtin.HudIconChildConfig{ selectorSupport = false, overrideSelectionDetails = true, item = item }
+		end
+		local children = {
+			hud(builtin.Button{
+				meta = { tooltip = table.concat(tip, "\n"), class = b.ring and "epc-btn, epc-ring" or "epc-btn",
+					styleSheet = bstyle },
+				content = inner,
+				onClick = function() safely("click", click, cp, p) end,
+			}),
+		}
+		return builtin.BoxLayout{ children = children }
+		end)
+		if ok then return node end
+		log.once("platform button failed: " .. tostring(node))
+		return builtin.BoxLayout{}
+	end)
+
+	-- a collapsed station (Task 8): its platform count; hovering opens the full row
+	local Pill = react.RegisterRecipe("EpcPlatformPill", function(params)
+		local group, pl = params.group, params.pill
+		react.onMouseEvent(function(evt)
+			safely("pill hover", function()
+				if evt.type == api.gui.mouse.Event.Type.Entered then
+					opened[group] = { hovering = false, left = frame + 30 } -- closes about 0.7 s later unless a button is hovered
+					screen_version = screen_version + 1
+				end
+			end)
+			return false
+		end)
+		local ok, node = pcall(function()
+		-- numbered mini buttons in the full buttons' looks, a caret under them: a folded row that opens (R4)
+		local minis = {}
+		for i, t in ipairs(pl.tiles) do
+			minis[i] = builtin.Component{
+				meta = { class = t.ring and "epc-mini, epc-mini-ring" or "epc-mini",
+					styleSheet = style{ backgroundColor1 = t.fill, borderColor = t.ring or { 0, 0, 0, 0 } } },
+				layout = builtin.BoxLayout{ children = {
+					builtin.TextView{ meta = { class = "epc-mini-num", styleSheet = style{ color = t.text } }, text = tostring(t.number) },
+				} },
+			}
+		end
+		if pl.more then
+			minis[#minis + 1] = builtin.TextView{ meta = { class = "epc-pill-more" }, text = "+" .. pl.more }
+		end
+		local parts = {
+			builtin.BoxLayout{ meta = { class = "epc-pill-row" }, orientation = builtin.type.Orientation.Horizontal, children = minis },
+			builtin.ImageView{ meta = { class = "epc-pill-caret" }, path = CARET, scaling = builtin.type.ImageViewScaling.AutoFit },
+		}
+		local open = function()
+			safely("pill click", function()
+				opened[group] = { hovering = false, left = frame + 30 } -- closes about 0.7 s later unless a button is hovered
+				screen_version = screen_version + 1
+			end)
+		end
+		return builtin.BoxLayout{ children = {
+			builtin.HudIconChildConfig{ selectorSupport = false, overrideSelectionDetails = true, item = builtin.Button{
+				meta = { class = "epc-pill", tooltip = look.fill(_("epc_tip_pill"), { count = pl.count }) },
+				content = builtin.BoxLayout{ children = parts },
+				onClick = open,
+			} },
+		} }
+		end)
+		if ok then return node end
+		log.once("pill failed: " .. tostring(node))
+		return builtin.BoxLayout{}
+	end)
+
+	local Gap = react.RegisterRecipe("EpcGap", function()
+		local ok, node = pcall(function()
+			return builtin.BoxLayout{ children = { builtin.TextView{ meta = { class = "epc-gap" }, text = "" } } }
+		end)
+		if ok then return node end
+		log.once("gap failed: " .. tostring(node))
+		return builtin.BoxLayout{}
+	end)
+
+	-- the row (or zoomed in: the single button) for one map icon, or nil
+	local function row_for(hip, cp, ikey, icon_ref)
+		local line_util = require("::/gui/line_vehicle_mgmt/line_util.tl")
+		local m = cp.getModeState() or {}
+		local ed = editor.snapshot(cp)
+		if not buttons.shows(m, ed.creating) then return nil end
+		local d = line_util.convertDetails(hip.entity, hip.details)
+		local st = d and d.station
+		if st == nil or st.stationGroup == nil then return nil end
+		local group = st.stationGroup
+		local terminal_icon = st.terminalIndex1 ~= nil
+		icon_group[ikey] = group
+		if not terminal_icon and (terminal_icons_showing(group) or not owns_row(ikey)) then return nil end
+		local list = list_of(group, ed, path_text(ed) .. "|" .. tostring(ed.line))
+		local mods = settings.modifiers()
+		-- a station with one platform keeps its button (user, Task 8)
+		if not terminal_icon and zoomed_out and not opened[group] and #list > 1 then
+			local pl = look.pill(ed, list)
+			return { above = false, node = Pill{ meta = { localKey = "pill:" .. group .. ":" .. pl.key }, group = group, pill = pl } }
+		end
+		local nodes = {}
+		for _, p in ipairs(list) do
+			if not terminal_icon or (p.station == st.stationIndex1 and p.terminal == st.terminalIndex1) then
+				local b = look.button(ed, p, mods)
+				local rotation = nil
+				if p.arrow == "one_way" then
+					seen[key_of(p)] = p
+					rotation = angle[key_of(p)]
+				end
+				nodes[#nodes + 1] = Button{ meta = { localKey = key_of(p) .. ":" .. b.key },
+					cp = cp, p = p, b = b, rotation = rotation }
+			end
+		end
+		if #nodes == 0 then return nil end
+		local layout = buttons.row_layout(#nodes)
+		local rows, current = {}, {}
+		for i, n in ipairs(nodes) do
+			current[#current + 1] = n
+			if #current == layout.per_row or i == #nodes then
+				rows[#rows + 1] = builtin.BoxLayout{ orientation = builtin.type.Orientation.Horizontal, children = current }
+				current = {}
+			end
+		end
+		local item = builtin.BoxLayout{ children = rows }
+		if terminal_icon then
+			local k = nil
+			for _, p in ipairs(list) do
+				if p.station == st.stationIndex1 and p.terminal == st.terminalIndex1 then
+					k = key_of(p)
+					seen[k] = p
+					icons[k] = { ref = icon_ref, p = p }
+				end
+			end
+			local sh = k and shift_of[k] or 0
+			if sh ~= 0 then
+				local parts = {}
+				for _ = 1, math.max(sh, 0) do parts[#parts + 1] = Gap{} end
+				parts[#parts + 1] = item
+				for _ = 1, math.max(-sh, 0) do parts[#parts + 1] = Gap{} end
+				item = builtin.BoxLayout{ orientation = builtin.type.Orientation.Horizontal, children = parts }
+			end
+		end
+		return { above = terminal_icon, node = item }
+	end
+
+	registered = { react = react, builtin = builtin, row_for = row_for }
+	return registered
+end
+
+--- The recipe that replaces LineVehicleManagerHudIconMaster. draw_previous(hip, cp) draws what was there before
+-- (the game's original, or another mod's replacement).
+function buttons.master(draw_previous)
+	local r = register()
+	local react, builtin = r.react, r.builtin
+	local engine_react_util = require("::/gui/main/engine_react_util.tl")
+	return react.RegisterRecipe("EpcHudIconMaster", function(hip, cp)
+		react.setMouseTransparent(true)
+		-- the one hook, declared first on every render: re-renders the icon when the editor or the screen changes
+		local ikey, index = tostring(hip.entity) .. ":" .. tostring(hip.index), hip.index or -1
+		local icon_ref = react.useNodeRef()
+		engine_react_util.useStepStateTimer(function()
+			local ok, sig = pcall(signature, cp, ikey, index)
+			if ok then return sig end
+			log.once("signature failed: " .. tostring(sig))
+			return "error"
+		end, 0.25)
+		renders = renders + 1
+		-- the game's icon, in a component whose ref gives its screen position
+		local previous = builtin.Component(react.ref(icon_ref), { layout = builtin.BoxLayout{ children = { draw_previous(hip, cp) } } })
+		local ok, row = pcall(r.row_for, hip, cp, ikey, icon_ref)
+		if not ok then
+			log.once("buttons failed: " .. tostring(row))
+			row = nil
+		end
+		if row == nil then return builtin.BoxLayout{ children = { previous } } end
+		if row.above then return builtin.BoxLayout{ children = { row.node, previous } } end
+		return builtin.BoxLayout{ children = { previous, row.node } }
+	end)
+end
+
+--- The recipe that wraps ManagerWindowContent: a plain onStep there runs on the main thread, where the camera
+-- can be read (probe A6).
+function buttons.window(draw_previous)
+	local r = register()
+	local react, builtin = r.react, r.builtin
+	local frames = 0
+	return react.RegisterRecipe("EpcWindowWatch", function(params)
+		react.onStep(function()
+			frames = frames + 1
+			frame = frames
+			safely("after click", after_click)
+			if frames % 4 == 0 then safely("screen update", update_screen) end
+		end)
+		return builtin.BoxLayout{ children = { draw_previous(params) } }
+	end)
+end
+
+return buttons

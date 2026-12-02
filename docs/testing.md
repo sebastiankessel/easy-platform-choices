@@ -1,0 +1,56 @@
+# Testing Easy Platform Choices in the game
+
+`npm test` covers the logic outside the game. This page is the in-game pass, and what each finding taught us.
+
+## Setup
+
+1. `tools/deploy.sh` copies the mod into the staging area.
+2. Enable Easy Platform Choices in the mod list. Any position works: it runs at a fixed late priority and draws
+   another mod's replacement of the same icons (Scramjet Line View) inside its own.
+3. Mod settings: Ctrl+click and Shift+click on, **Debug log on**. Every click is then logged to
+   `crash_dump/stdout.txt` with the line before and after, and so is any line change that no click of ours made.
+4. Restart the game after a deploy that changes `buttons.css.lua`: stylesheets load at startup.
+
+## The pass
+
+- Build a new bus line with platform buttons only; edit it: click another platform of the selected stop's station
+  (moves the stop), a platform of another station (inserts after the selected stop), the selected stop's own
+  platform (removes the stop; refused for the line's only stop).
+- Shift+click a platform of another station (the stop moves there, keeps its place). Ctrl+click a platform of the
+  selected stop's station (adds, then removes an alternative), and of another station (the message names the stop
+  and the station to pick).
+- Click an alternative of the selected stop: it becomes the stop's platform, and the old one becomes an alternative.
+- Hover: the tooltip has a line each for Click, Shift+click and Ctrl+click.
+- Train station zoomed in: buttons don't cover each other at any camera angle; lengths under the numbers; a track
+  too short or a cargo-only platform shows a no-entry sign.
+- A dark line colour: the alternative's outline stands out.
+- Zoom out over a city: beyond 1000 m each station with two or more platforms folds into numbered mini buttons
+  with a caret; hover one to open its row, move away and it folds back. One-platform stations keep their button.
+- The game's own behaviour is untouched: Scramjet's plate, a normal station click, the stop-move mode.
+
+## Task 7 findings (2026-12-01, build 40444)
+
+| # | Finding | Fix |
+|---|---|---|
+| R1 | Hover didn't say what Ctrl and Shift do | Tooltip lines for Click, Shift+click, Ctrl+click |
+| R2 | Error for a click that changes nothing; a wrong Ctrl click didn't say what to pick | Quiet no-op; message names stop and station |
+| R3, R4 | Same-station and Shift clicks sometimes added a stop | Each button in its own `HudIconChildConfig`; the hovered-station ref cleared on click |
+| R5 | Unusable platforms hard to tell apart | Dimmed plus a no-entry sign |
+| R6 | Outline too thick, rounded; wide buttons clipped | Own square textures; one-pixel `borderImage` (nine-slice coordinates are in UI units, half an @2x file's pixels) |
+| R7 | Clicking an alternative dropped the old platform | Old platform re-added as an alternative, one edit per frame |
+| R8 | No way to remove a stop | Second click on the selected stop's own platform |
+| R9 | Train buttons overlapped depending on the camera | Positions read from the game's icon nodes every 4 frames, overlapping ones side by side |
+| R10 | Alternative outline invisible on dark line colours | Outline 80 % towards white on dark colours |
+| R11 | The stop-number badge was confusing | Removed |
+
+## Task 8 findings (2026-12-01)
+
+| # | Finding | Fix |
+|---|---|---|
+| R1 | Pills switched too late and were too small | Collapse above 1000 m, open below 800 m (camera distance); bigger |
+| R2 | Opening on hover | Worked as built |
+| R3 | Folded back too slowly | About 0.2 s after the mouse leaves |
+| R4 | A bare number didn't say what the pill is | Numbered mini buttons in the buttons' looks, caret under them (user's pick); numbers centred |
+
+Not ours: a station-window crash ("attempt to call field '?'" in `StationGroupWindowContent`) also appears in crash
+reports from before this mod existed.
