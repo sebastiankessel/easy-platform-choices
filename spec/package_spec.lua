@@ -52,14 +52,14 @@ describe("modinfo.json", function()
 			assert.is_truthy(utf8_len(loc.summary) <= 100, lang)
 		end
 	end)
-	it("has each language's description in its own place, and no Chinese", function()
-		assert.is_falsy(info.description:find("----------\n\nEspañol", 1, true))
-		assert.is_falsy(info.description:find("----------\n\nDeutsch", 1, true))
+	it("has each language's description in its own place", function()
+		for _i, heading in ipairs({ "Español", "Deutsch", "简体中文" }) do
+			assert.is_falsy(info.description:find("----------\n\n" .. heading, 1, true), heading)
+		end
+		assert.is_falsy(info.description:find("[\228-\233][\128-\191][\128-\191]"), "CJK text in the English description")
 		for lang, loc in pairs(info.localization or {}) do
-			assert.is_falsy(lang:match("^zh"), lang)
 			assert.is_truthy(type(loc.description) == "string" and #loc.description > 0, lang)
 		end
-		assert.is_falsy(info.description:find("[\228-\233][\128-\191][\128-\191]"), "CJK text in description")
 	end)
 	it("ends the English description with a changelog for the current revision", function()
 		local revision = json.read(MOD .. "/mod.json").revision
