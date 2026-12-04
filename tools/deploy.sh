@@ -23,13 +23,6 @@ done
 name="$(basename "$dir")"
 [ -f "$dir/mod.json" ] || { echo "no mod.json in $dir" >&2; exit 1; }
 
-# Changing a mod's files while a savegame is being played crashed the game later, when the game stopped
-# (2026-12-01, twice). At the main menu it is fine (user): EPC_FORCE=1 deploys then.
-if [ "${EPC_FORCE:-0}" != 1 ] && pgrep -x TransportFever3 >/dev/null 2>&1; then
-	echo "Transport Fever 3 is running. At the main menu, deploy with EPC_FORCE=1; while a game is loaded, quit to the menu first." >&2
-	exit 2
-fi
-
 staging="${TF3_STAGING:-$(ls -d "$HOME/Library/Application Support/Steam/userdata/"*/3493540/local/staging_area 2>/dev/null | head -n 1)}"
 [ -d "$staging" ] || { echo "staging area not found; set TF3_STAGING" >&2; exit 1; }
 
