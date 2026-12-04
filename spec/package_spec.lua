@@ -61,11 +61,17 @@ describe("modinfo.json", function()
 			assert.is_truthy(type(loc.description) == "string" and #loc.description > 0, lang)
 		end
 	end)
-	it("ends the English description with a changelog for the current revision", function()
-		local revision = json.read(MOD .. "/mod.json").revision
-		local changelog = info.description:match("\nChangelog\n(.*)$")
+	it("ends the English description with a changelog whose newest entry is the version in the name", function()
+		local version = info.name:match("%((v[%d%.]+)%)$")
+		assert.is_truthy(version, "no (vX.Y) at the end of the name: " .. info.name)
+		for lang, loc in pairs(info.localization or {}) do
+			assert.are.equal(info.name, loc.name, lang)
+		end
+		local changelog = info.description:match("\nChangelog\n\n(.*)$")
 		assert.is_truthy(changelog, "no Changelog section")
-		assert.is_truthy(changelog:find("Revision " .. revision .. "\n- ", 1, true), "no entry for revision " .. revision)
+		local newest = changelog:match("^([^\n]+)\n%- ")
+		assert.is_truthy(newest, "the changelog does not start with an entry and bullet points")
+		assert.is_truthy(newest:find("(" .. version .. ")", 1, true), "newest entry is not " .. version .. ": " .. newest)
 	end)
 	it("has at most three allowed tags", function()
 		assert.is_truthy(#info.tags >= 1 and #info.tags <= 3)
