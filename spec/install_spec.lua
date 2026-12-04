@@ -104,4 +104,55 @@ describe("install.late", function()
 		load_mod("install").late(rapi())
 		assert.are.equal(1, logged("install failed"))
 	end)
+	-- Station Builder: Rail & Road ships an old copy of react.CallOriginalRecipe; with SJ Vehicle UI the game's
+	-- action buttons vanish and station windows crash. Our way back to the game's recipes must not take the line
+	-- editor down with it.
+	describe("when another mod breaks CallOriginalRecipe", function()
+		it("leaves both recipes alone when there is no way to draw the game's icon", function()
+			fake.react.CallOriginalRecipe = nil
+			load_mod("install").late(rapi())
+			assert.is_nil(replaced[hud.LineVehicleManagerHudIconMaster])
+			assert.is_nil(replaced[window.ManagerWindowContent])
+			assert.are.equal(1, logged("can't draw the game's LineVehicleManagerHudIconMaster"))
+			assert.are.equal(1, logged("not installed"))
+		end)
+
+		it("still draws the icon's buttons and the window when the original can't be drawn, logging once", function()
+			fake.react.CallOriginalRecipe = function() error("attempt to call field '?'") end
+			load_mod("install").late(rapi())
+			local icon = fake.mount(replaced[hud.LineVehicleManagerHudIconMaster])
+			local hip = { entity = 5, index = -1, details = {} }
+			local node = icon.render(hip, cp())
+			local hooks = table.concat(icon.hooks, ",")
+			icon.render(hip, cp())
+			assert.are.equal(hooks, table.concat(icon.hooks, ","))
+			assert.are.equal("Component", node.children[1].kind)
+			assert.are.equal(0, #node.children[1].layout.children)
+			local win = fake.mount(replaced[window.ManagerWindowContent])
+			local wnode = win.render({})
+			win.render({})
+			assert.are.equal("BoxLayout", wnode.kind)
+			assert.are.equal(0, #wnode.children)
+			assert.are.equal(1, logged("can't draw the game's LineVehicleManagerHudIconMaster"))
+			assert.are.equal(1, logged("can't draw the game's ManagerWindowContent"))
+		end)
+
+		it("draws the other mod's replacement without CallOriginalRecipe", function()
+			fake.react.CallOriginalRecipe = nil
+			_react.recipeReplace["LineVehicleManagerHudIconMaster"] = fake.react.RegisterRecipe("ScramjetMaster", function() end)
+			load_mod("install").late(rapi())
+			assert.is_truthy(replaced[hud.LineVehicleManagerHudIconMaster])
+			assert.is_nil(replaced[window.ManagerWindowContent])
+			local node = fake.mount(replaced[hud.LineVehicleManagerHudIconMaster]).render({ entity = 5, index = -1 }, cp())
+			assert.are.equal("ScramjetMaster", node.children[1].layout.children[1].name)
+		end)
+
+		it("falls back to the game's icon when the other mod's replacement fails", function()
+			_react.recipeReplace["LineVehicleManagerHudIconMaster"] = function() error("their bug") end
+			load_mod("install").late(rapi())
+			local node = fake.mount(replaced[hud.LineVehicleManagerHudIconMaster]).render({ entity = 5, index = -1 }, cp())
+			assert.are.equal("original", node.children[1].layout.children[1].name)
+			assert.are.equal(1, logged("the other mod's LineVehicleManagerHudIconMaster failed"))
+		end)
+	end)
 end)
