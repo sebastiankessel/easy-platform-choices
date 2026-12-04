@@ -52,6 +52,21 @@ describe("modinfo.json", function()
 			assert.is_truthy(utf8_len(loc.summary) <= 100, lang)
 		end
 	end)
+	it("has each language's description in its own place, and no Chinese", function()
+		assert.is_falsy(info.description:find("----------\n\nEspañol", 1, true))
+		assert.is_falsy(info.description:find("----------\n\nDeutsch", 1, true))
+		for lang, loc in pairs(info.localization or {}) do
+			assert.is_falsy(lang:match("^zh"), lang)
+			assert.is_truthy(type(loc.description) == "string" and #loc.description > 0, lang)
+		end
+		assert.is_falsy(info.description:find("[\228-\233][\128-\191][\128-\191]"), "CJK text in description")
+	end)
+	it("ends the English description with a changelog for the current revision", function()
+		local revision = json.read(MOD .. "/mod.json").revision
+		local changelog = info.description:match("\nChangelog\n(.*)$")
+		assert.is_truthy(changelog, "no Changelog section")
+		assert.is_truthy(changelog:find("Revision " .. revision .. "\n- ", 1, true), "no entry for revision " .. revision)
+	end)
 	it("has at most three allowed tags", function()
 		assert.is_truthy(#info.tags >= 1 and #info.tags <= 3)
 		for _i, tag in ipairs(info.tags) do assert.is_truthy(ALLOWED_TAGS[tag], tag) end
