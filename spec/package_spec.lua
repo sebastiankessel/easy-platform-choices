@@ -61,10 +61,12 @@ describe("modinfo.json", function()
 			assert.is_truthy(type(loc.description) == "string" and #loc.description > 0, lang)
 		end
 	end)
-	-- Every language ends with its own changelog. It starts after v1.0: entries are "vX.Y" lines followed by
-	-- "- " bullets, newest first, and the newest one is the version in the name. At v1.0 it holds one line instead.
-	local CHANGELOG = { en = "Changelog", es = "Registro de cambios", de = "Änderungen", zh_CN = "更新日志" }
-	it("ends every language's description with a changelog for the version in the name", function()
+	-- mod.io joins the languages into one text, so every language's description ends with a divider line.
+	-- A changelog is optional, but once there is one, every language has it, just before the divider: a heading in
+	-- caps, then "vX.Y" lines with "- " bullets, newest first. The newest one is the version in the name.
+	local DIVIDER = "\n\n----------"
+	local CHANGELOG = { en = "CHANGELOG", es = "REGISTRO DE CAMBIOS", de = "ÄNDERUNGEN", zh_CN = "更新日志" }
+	it("ends every language's description with a divider, after a changelog in every language or in none", function()
 		local version = info.name:match("%((v%d+%.%d+[%.%d]*)%)$")
 		assert.is_truthy(version, "no (vX.Y) at the end of the name: " .. info.name)
 		local descriptions = { en = info.description }
@@ -72,17 +74,23 @@ describe("modinfo.json", function()
 			assert.are.equal(info.name, loc.name, lang)
 			descriptions[lang] = loc.description
 		end
+		local with, without = {}, {}
 		for lang, text in pairs(descriptions) do
 			assert.is_truthy(CHANGELOG[lang], "no changelog heading known for " .. lang)
-			local changelog = text:match("\n%-%-%-%-%-%-%-%-%-%-\n\n" .. CHANGELOG[lang] .. "\n\n(.*)$")
-			assert.is_truthy(changelog, lang .. ": no changelog section at the end")
-			if version == "v1.0" then
-				assert.is_falsy(changelog:find("\n- ", 1, true), lang .. ": v1.0 has no changelog entries")
-			else
+			assert.are.equal(DIVIDER, text:sub(-#DIVIDER), lang .. ": no divider at the end")
+			local body = text:sub(1, -#DIVIDER - 1)
+			assert.is_falsy(body:find("----------", 1, true), lang .. ": divider inside the description")
+			local changelog = body:match("\n\n" .. CHANGELOG[lang] .. "\n\n(.*)$")
+			if changelog then
+				table.insert(with, lang)
 				local newest = changelog:match("^(v[%d%.]+)\n%- ")
 				assert.are.equal(version, newest, lang .. ": newest changelog entry")
+			else
+				table.insert(without, lang)
 			end
 		end
+		assert.is_truthy(#with == 0 or #without == 0,
+			"changelog in " .. table.concat(with, ", ") .. " but not in " .. table.concat(without, ", "))
 	end)
 	it("has at most three allowed tags", function()
 		assert.is_truthy(#info.tags >= 1 and #info.tags <= 3)
