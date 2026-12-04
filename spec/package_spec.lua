@@ -61,17 +61,28 @@ describe("modinfo.json", function()
 			assert.is_truthy(type(loc.description) == "string" and #loc.description > 0, lang)
 		end
 	end)
-	it("ends the English description with a changelog whose newest entry is the version in the name", function()
-		local version = info.name:match("%((v[%d%.]+)%)$")
+	-- Every language ends with its own changelog. It starts after v1.0: entries are "vX.Y" lines followed by
+	-- "- " bullets, newest first, and the newest one is the version in the name. At v1.0 it holds one line instead.
+	local CHANGELOG = { en = "Changelog", es = "Registro de cambios", de = "Änderungen", zh_CN = "更新日志" }
+	it("ends every language's description with a changelog for the version in the name", function()
+		local version = info.name:match("%((v%d+%.%d+[%.%d]*)%)$")
 		assert.is_truthy(version, "no (vX.Y) at the end of the name: " .. info.name)
+		local descriptions = { en = info.description }
 		for lang, loc in pairs(info.localization or {}) do
 			assert.are.equal(info.name, loc.name, lang)
+			descriptions[lang] = loc.description
 		end
-		local changelog = info.description:match("\nChangelog\n\n(.*)$")
-		assert.is_truthy(changelog, "no Changelog section")
-		local newest = changelog:match("^([^\n]+)\n%- ")
-		assert.is_truthy(newest, "the changelog does not start with an entry and bullet points")
-		assert.is_truthy(newest:find("(" .. version .. ")", 1, true), "newest entry is not " .. version .. ": " .. newest)
+		for lang, text in pairs(descriptions) do
+			assert.is_truthy(CHANGELOG[lang], "no changelog heading known for " .. lang)
+			local changelog = text:match("\n%-%-%-%-%-%-%-%-%-%-\n\n" .. CHANGELOG[lang] .. "\n\n(.*)$")
+			assert.is_truthy(changelog, lang .. ": no changelog section at the end")
+			if version == "v1.0" then
+				assert.is_falsy(changelog:find("\n- ", 1, true), lang .. ": v1.0 has no changelog entries")
+			else
+				local newest = changelog:match("^(v[%d%.]+)\n%- ")
+				assert.are.equal(version, newest, lang .. ": newest changelog entry")
+			end
+		end
 	end)
 	it("has at most three allowed tags", function()
 		assert.is_truthy(#info.tags >= 1 and #info.tags <= 3)
