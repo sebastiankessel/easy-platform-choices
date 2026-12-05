@@ -67,7 +67,9 @@ local function by_x(u, v)
 end
 
 --- entries: the terminal icons on screen, { ikey (the icon), key (its platform), flat, group, x, y, kind ("icon"
--- or "street"), solo (harbours and airports: never share a row) }. prev: the last result, or nil.
+-- or "street"), ix, iy (the icon box, also for "street"; default x, y), solo (harbours and airports: never share
+-- a row) }. prev: the last result, or nil. Icons of different kinds (a bus stop beside a train platform) are
+-- compared by their icon boxes.
 -- Returns { host_of = { ikey -> the ikey that draws its row }, rows = { host ikey -> platform keys, left to right } }.
 -- Icons of one station group and kind form a cluster when a chain of close pairs links them. A cluster's row is
 -- drawn by the icon that drew it before, else by its middle icon; it has one button per platform, so a platform
@@ -91,11 +93,14 @@ function buttons.plan(entries, prev)
 		local a = list[i]
 		for j = i + 1, #list do
 			local b = list[j]
-			if not a.solo and not b.solo and a.group == b.group and a.kind == b.kind then
-				local near = buttons.NEAR[a.kind] or buttons.NEAR.icon
+			if not a.solo and not b.solo and a.group == b.group then
+				local same = a.kind == b.kind
+				local near = same and buttons.NEAR[a.kind] or buttons.NEAR.icon
+				local ax, ay, bx, by = a.x, a.y, b.x, b.y
+				if not same then ax, ay, bx, by = a.ix or a.x, a.iy or a.y, b.ix or b.x, b.iy or b.y end
 				local f = 1
 				if prev_host[a.ikey] ~= nil and prev_host[a.ikey] == prev_host[b.ikey] then f = buttons.STAY end
-				if math.abs(a.x - b.x) < near[1] * f and math.abs(a.y - b.y) < near[2] * f then
+				if math.abs(ax - bx) < near[1] * f and math.abs(ay - by) < near[2] * f then
 					parent[root(j)] = root(i)
 				end
 			end
@@ -124,16 +129,19 @@ function buttons.plan(entries, prev)
 			table.sort(sorted, by_x)
 			host = sorted[math.floor((#sorted + 1) / 2)]
 		end
-		-- one button per platform, at the mean x of its icons here
+		-- one button per platform, at the mean x of its icons here (their icon boxes when the kinds are mixed)
+		local mixed = false
+		for _, m in ipairs(members) do if m.kind ~= host.kind then mixed = true end end
 		local keys, at = {}, {}
 		for _, m in ipairs(members) do
+			local mx = mixed and (m.ix or m.x) or m.x
 			local a = at[m.key]
 			if a == nil then
 				a = { sum = 0, n = 0, flat = m.flat }
 				at[m.key] = a
 				keys[#keys + 1] = m.key
 			end
-			a.sum, a.n = a.sum + m.x, a.n + 1
+			a.sum, a.n = a.sum + mx, a.n + 1
 		end
 		local function x(k) return at[k].sum / at[k].n end
 		-- start from the order this host drew last, new platforms at the end, then swap neighbours that are
@@ -152,7 +160,7 @@ function buttons.plan(entries, prev)
 			return at[u].flat < at[v].flat
 		end)
 		for _, k in ipairs(fresh) do row[#row + 1] = k end
-		local stick = (buttons.NEAR[host.kind] or buttons.NEAR.icon)[1] * buttons.STICK
+		local stick = (not mixed and buttons.NEAR[host.kind] or buttons.NEAR.icon)[1] * buttons.STICK
 		for _ = 1, #row do
 			local swapped = false
 			for i = 1, #row - 1 do
@@ -270,7 +278,8 @@ end
 local atan2 = math.atan2 or math.atan
 
 -- Main thread only. Projects each recent platform's stopping point, and a point 8 m further along its
--- stopping direction, onto the screen; stores the angle and the sideways shifts of overlapping icons.
+-- stopping direction, onto the screen and stores the angle; reads where each terminal icon is and lays out the
+-- zoomed-in rows (buttons.plan, kept in plan_now).
 local function update_screen()
 	local cam = api.gui.camera
 	local changed = false
@@ -311,18 +320,24 @@ local function update_screen()
 	local entries = {}
 	for ikey, e in pairs(icons) do
 		-- an unmounted icon's ref has expired: get() on it makes the game log a stack trace, so ask first
+		-- (only an expired ref drops the icon: one not laid out yet keeps its last position, or waits for one)
+		local expired = false
 		local ok, pos = pcall(function()
-			if e.ref:hasExpired() then return nil end
+			if e.ref:hasExpired() then expired = true return nil end
 			local node = e.ref:get()
 			return node and node:getPosition(0.5, 1.0)
 		end)
-		if ok and pos then
-			local k = key_of(e.p)
-			local w = e.p.pos and spos[k]
-			entries[#entries + 1] = { ikey = ikey, key = k, flat = e.p.flat, group = e.p.group,
-				x = w and w.x or pos.x, y = w and w.y or pos.y, kind = w and "street" or "icon", solo = road_less(e.p) }
-		else
+		if expired then
 			icons[ikey] = nil
+		else
+			if ok and pos then e.last = { x = pos.x, y = pos.y } end
+			pos = e.last
+			if pos then
+				local k = key_of(e.p)
+				local w = e.p.pos and spos[k]
+				entries[#entries + 1] = { ikey = ikey, key = k, flat = e.p.flat, group = e.p.group, ix = pos.x, iy = pos.y,
+					x = w and w.x or pos.x, y = w and w.y or pos.y, kind = w and "street" or "icon", solo = road_less(e.p) }
+			end
 		end
 	end
 	local plan = buttons.plan(entries, plan_now)
@@ -650,13 +665,19 @@ local function register()
 		-- (buttons.plan), or none when another icon of its cluster draws it
 		local drawn = list
 		if terminal_icon then
+			local own = nil
 			for _, p in ipairs(list) do
 				if p.station == st.stationIndex1 and p.terminal == st.terminalIndex1 then
-					seen[key_of(p)] = p
-					icons[ikey] = { ref = icon_ref, p = p }
+					own = key_of(p)
+					seen[own] = p
+					local e = icons[ikey]
+					if e and e.ref == icon_ref then e.p = p else icons[ikey] = { ref = icon_ref, p = p } end
 				end
 			end
+			if own == nil then return nil end
+			-- an icon the plan doesn't know yet (just mounted) draws its own platform's button, as before v1.1
 			local row = plan_now.rows[ikey]
+			if row == nil and plan_now.host_of[ikey] == nil then row = { own } end
 			if row == nil then return nil end
 			local by_key = {}
 			for _, p in ipairs(list) do by_key[key_of(p)] = p end

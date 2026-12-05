@@ -230,3 +230,21 @@ describe("buttons.plan", function()
 		assert.are.equal(1, hosts(plan))
 	end)
 end)
+
+describe("buttons.plan, mixed stations", function()
+	local buttons
+	before_each(function()
+		mock.reset()
+		unload_mod()
+		buttons = load_mod("buttons")
+	end)
+
+	it("puts a bus stop beside a train platform in the same row, compared by their icon boxes", function()
+		local plan = buttons.plan({
+			{ ikey = "a", key = "100:1", flat = 1, group = 100, x = 100, y = 100, kind = "icon" },
+			{ ikey = "b", key = "100:2", flat = 2, group = 100, x = 900, y = 700, ix = 150, iy = 100, kind = "street" },
+		})
+		assert.are.equal(plan.host_of.a, plan.host_of.b)
+		assert.are.same({ "100:1", "100:2" }, plan.rows[plan.host_of.a])
+	end)
+end)
