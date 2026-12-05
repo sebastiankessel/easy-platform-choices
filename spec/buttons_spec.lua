@@ -114,11 +114,6 @@ describe("buttons child recipes", function()
 		assert.are.equal("BoxLayout", node.kind)
 		assert.are.equal(1, count("pill failed"))
 	end)
-
-	it("a gap that throws renders an empty layout", function()
-		local node = fake.mount(fake.recipe("EpcGap")).render()
-		assert.are.equal("BoxLayout", node.kind)
-	end)
 end)
 
 -- Final review, Important 2: a station rebuilt while the editor is open
@@ -146,5 +141,92 @@ describe("buttons platform list", function()
 		local fresh = buttons.refresh(old, { stops = {} })
 		assert.are.equal(102, fresh.entity)
 		assert.is_nil(buttons.refresh({ group = 100, station = 1, terminal = 5, flat = 5, entity = 101 }, { stops = {} }))
+	end)
+end)
+
+-- v1.1: zoomed in, buttons overlapped each other and the game's markers, and kept moving
+describe("buttons.plan", function()
+	local buttons
+	before_each(function()
+		mock.reset()
+		unload_mod()
+		buttons = load_mod("buttons")
+	end)
+
+	local function icon(ikey, flat, x, y, extra)
+		local e = { ikey = ikey, key = "100:" .. flat, flat = flat, group = 100, x = x, y = y, kind = "icon" }
+		for k, v in pairs(extra or {}) do e[k] = v end
+		return e
+	end
+
+	local function hosts(plan)
+		local n = 0
+		for _ in pairs(plan.rows) do n = n + 1 end
+		return n
+	end
+
+	it("draws one row for icons close on screen, one button per platform, left to right", function()
+		local plan = buttons.plan({ icon("a", 2, 160, 100), icon("b", 1, 100, 100), icon("c", 3, 220, 110) })
+		assert.are.equal(1, hosts(plan))
+		assert.are.same({ "100:1", "100:2", "100:3" }, plan.rows[plan.host_of.a])
+		assert.are.equal(plan.host_of.a, plan.host_of.b)
+		assert.are.equal(plan.host_of.a, plan.host_of.c)
+	end)
+
+	it("gives a platform with several icons in one cluster a single button", function()
+		local plan = buttons.plan({ icon("a", 1, 100, 100), icon("b", 1, 120, 100), icon("c", 2, 170, 100) })
+		assert.are.same({ "100:1", "100:2" }, plan.rows[plan.host_of.a])
+	end)
+
+	it("keeps far apart icons, other stations and harbours on rows of their own", function()
+		local plan = buttons.plan({
+			icon("a", 1, 100, 100), icon("b", 2, 400, 100), -- far apart
+			icon("c", 1, 100, 110, { group = 200, key = "200:1" }), -- another station
+			icon("d", 3, 120, 100, { solo = true }), -- a harbour
+		})
+		assert.are.equal(4, hosts(plan))
+	end)
+
+	it("doesn't change while the icons move a little", function()
+		local plan = buttons.plan({ icon("a", 1, 100, 100), icon("b", 2, 180, 100), icon("c", 3, 260, 100) })
+		local text = buttons.plan_text(plan)
+		for step = 1, 20 do
+			local d = (step % 2 == 0) and 6 or -6
+			plan = buttons.plan({ icon("a", 1, 100 + d, 100 - d), icon("b", 2, 180 - d, 100 + d), icon("c", 3, 260 + d, 100) }, plan)
+			assert.are.equal(text, buttons.plan_text(plan))
+		end
+	end)
+
+	it("keeps a shared row until the icons are clearly apart (no flicker at the edge)", function()
+		local plan = buttons.plan({ icon("a", 1, 100, 100), icon("b", 2, 180, 100) })
+		assert.are.equal(1, hosts(plan))
+		plan = buttons.plan({ icon("a", 1, 100, 100), icon("b", 2, 200, 100) }, plan)
+		assert.are.equal(1, hosts(plan))
+		plan = buttons.plan({ icon("a", 1, 100, 100), icon("b", 2, 230, 100) }, plan)
+		assert.are.equal(2, hosts(plan))
+		plan = buttons.plan({ icon("a", 1, 100, 100), icon("b", 2, 200, 100) }, plan)
+		assert.are.equal(2, hosts(plan))
+	end)
+
+	it("keeps the order of icons almost level, and swaps once they clearly cross", function()
+		local plan = buttons.plan({ icon("a", 1, 100, 100), icon("b", 2, 105, 100) })
+		local row = plan.rows[plan.host_of.a]
+		assert.are.same({ "100:1", "100:2" }, row)
+		plan = buttons.plan({ icon("a", 1, 105, 100), icon("b", 2, 100, 100) }, plan)
+		assert.are.same(row, plan.rows[plan.host_of.a])
+		plan = buttons.plan({ icon("a", 1, 140, 100), icon("b", 2, 100, 100) }, plan)
+		assert.are.same({ "100:2", "100:1" }, plan.rows[plan.host_of.a])
+	end)
+
+	it("keeps the icon that draws the row while it stays in the cluster", function()
+		local plan = buttons.plan({ icon("a", 1, 100, 100), icon("b", 2, 160, 100), icon("c", 3, 220, 100) })
+		local host = plan.host_of.a
+		plan = buttons.plan({ icon("a", 1, 220, 100), icon("b", 2, 160, 100), icon("c", 3, 100, 100) }, plan)
+		assert.are.equal(host, plan.host_of.a)
+	end)
+
+	it("uses the street thresholds for stopping points", function()
+		local plan = buttons.plan({ icon("a", 1, 100, 100, { kind = "street" }), icon("b", 2, 230, 100, { kind = "street" }) })
+		assert.are.equal(1, hosts(plan))
 	end)
 end)
