@@ -31,7 +31,7 @@ time. It changes only the user interface.
 
 ## Report a problem
 
-Open an issue: https://github.com/sebastiankessel/easy-platform-choices/issues
+Open a bug report: https://github.com/sebastiankessel/easy-platform-choices/issues/new?template=bug_report.yml
 
 Enable the debug log in the mod settings and repeat the problem. Then add your mod list and the lines from `stdout.txt`
 that start with `[kesso247_easy_platform_choices]`. The file is in
