@@ -115,7 +115,7 @@ describe("platforms.list", function()
 		mock.station_group(100, { 101 })
 		mock.station(101, 100, 1, { pax({ vehicleNodeId = { entity = 900, index = 2 } }) }, { { ROAD } })
 		mock.entity(900, { TRANSPORT_NETWORK = { edges = {
-			{ conns = { { entity = 900, index = 1 }, { entity = 900, index = 2 } },
+			{ conns = { { entity = 900, index = 1 }, { entity = 900, index = 2 } }, forwardOnly = true,
 				geometry = { params = { pos = { { x = 0, y = 0 }, { x = 10, y = 5 } },
 					tangent = { { x = 1, y = 0 }, { x = 0, y = 3 } } }, height = { x = 1, y = 2 } } },
 		} } })
@@ -123,6 +123,19 @@ describe("platforms.list", function()
 		assert.are.equal("one_way", p.arrow)
 		assert.are.same({ x = 0, y = 3 }, p.tangent)
 		assert.are.same({ x = 10, y = 5, z = 2 }, p.pos)
+	end)
+
+	it("has no arrow where the lane or track at the stop is two-way (metro, light rail; user, v1.1 run 1)", function()
+		mock.station_group(100, { 101 })
+		mock.station(101, 100, 1, { pax({ vehicleNodeId = { entity = 900, index = 2 } }) }, { { TRAM } })
+		mock.entity(900, { TRANSPORT_NETWORK = { edges = {
+			{ conns = { { entity = 900, index = 1 }, { entity = 900, index = 2 } }, forwardOnly = false,
+				geometry = { params = { pos = { { x = 0, y = 0 }, { x = 10, y = 5 } },
+					tangent = { { x = 1, y = 0 }, { x = 0, y = 3 } } }, height = { x = 1, y = 2 } } },
+		} } })
+		local p = platforms.list(100, ed())[1]
+		assert.are.equal("none", p.arrow)
+		assert.is_nil(p.tangent)
 	end)
 
 	it("has no arrow for a road terminal whose node meets no edge", function()
