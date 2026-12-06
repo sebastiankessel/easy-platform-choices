@@ -8,21 +8,47 @@ local log = require(P .. "log.lua")
 local install = {}
 
 -- replaces `recipe` with make(draw_previous); draw_previous calls the earlier replacement, else the original.
--- Another mod can break the way back to the original (Station Builder: Rail & Road ships an old copy of
--- react.CallOriginalRecipe): then draw_previous logs once and returns nil, and the recipe is left alone when
--- there is nothing it could draw.
+-- The way back to the original: the game's react.lua keeps each recipe's original drawing function in
+-- _react.originalRecipeFn[id], and react.CallOriginalRecipe looks it up there at every call (react.lua 457-465,
+-- build 40444). Another mod can break that lookup (issue 10: "react.lua:464: attempt to call field '?'", and the
+-- Line Manager window opened empty; Station Builder: Rail & Road ships an old copy of react.lua). So the function
+-- is taken once here, while the lookup still works, and CallOriginalRecipe is only the fallback. If nothing can
+-- draw the recipe, draw_previous logs once, returns nil, and hands the recipe back to the game (or the earlier
+-- replacement): the window or icon is drawn as without this mod from the next time it opens.
 local function chain(rapi, react, recipe, name, make)
 	local id = react.GetRecipeId(recipe)
-	local before = _react and _react.recipeReplace and _react.recipeReplace[id] or nil
+	local replace = _react and _react.recipeReplace or nil
+	local originals = _react and _react.originalRecipeFn or nil
+	local before = replace and id ~= nil and replace[id] or nil
+	local captured = originals and id ~= nil and originals[id] or nil
+	if type(captured) ~= "function" then captured = nil end
 	local call_original = react.CallOriginalRecipe
-	if before == nil and type(call_original) ~= "function" then
+	if before == nil and captured == nil and type(call_original) ~= "function" then
 		log.once("can't draw the game's " .. name .. " (CallOriginalRecipe missing); leaving it alone")
 		return false
 	end
 	if before ~= nil then log.once("another mod replaced " .. name .. "; drawing it inside ours") end
 	local function original(...)
-		if type(call_original) ~= "function" then return false, "CallOriginalRecipe missing" end
-		return pcall(call_original, recipe, ...)
+		local err = "CallOriginalRecipe missing"
+		if captured then
+			local ok, node = pcall(captured, ...)
+			if ok then return true, node end
+			err = node
+		end
+		if type(call_original) == "function" then
+			local ok, node = pcall(call_original, recipe, ...)
+			if ok then return true, node end
+			err = node
+		end
+		return false, err
+	end
+	local mine = nil -- what ReplaceRecipe stored for this recipe: ours, or another mod's wrapper of ours
+	local function give_back()
+		if replace == nil or id == nil then return end
+		local now = replace[id]
+		if now ~= nil and now ~= mine then return end -- a later mod replaced it on top of ours: leave theirs
+		replace[id] = before
+		log.once("gave " .. name .. " back to the game; it draws as without this mod from the next time it opens")
 	end
 	local function draw_previous(...)
 		if before ~= nil then
@@ -33,9 +59,11 @@ local function chain(rapi, react, recipe, name, make)
 		local ok, node = original(...)
 		if ok then return node end
 		log.once("can't draw the game's " .. name .. ": " .. tostring(node))
+		pcall(give_back)
 		return nil
 	end
 	rapi.ReplaceRecipe(recipe, make(draw_previous))
+	if replace and id ~= nil then mine = replace[id] end
 	return true
 end
 
