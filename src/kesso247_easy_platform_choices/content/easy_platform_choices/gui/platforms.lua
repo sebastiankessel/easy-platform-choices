@@ -102,19 +102,20 @@ local function length_of(t)
 	return len
 end
 
--- the direction vehicles stop in at a terminal (probe, build 40444): the one-way edge of the node's
--- TRANSPORT_NETWORK that ends at the vehicle node (tangent at its end), else one that starts there
-local function heading_of(t)
+-- the direction vehicles stop in at a terminal (probe, build 40444): the edge of the node's TRANSPORT_NETWORK
+-- that ends at the vehicle node (tangent at its end), else one that starts there; one_way_only: one-way edges only
+local function heading_of(t, one_way_only)
 	local node = t.vehicleNodeId
 	if node == nil then return nil end
 	local tn = component(node.entity, "TRANSPORT_NETWORK")
 	if tn == nil then return nil end
 	local out_tangent, out_pos = nil, nil
 	for _, e in ipairs(tn.edges or {}) do
-		-- only a one-way lane or track says which way vehicles stop: a two-way one (metro, light rail, most tram
-		-- stops) gets no arrow rather than a guess (user, v1.1 run 1)
+		-- a road stop's lane edge ends at its vehicle node whatever the street (avenues, one-way streets: the rule
+		-- from the probe, which the user confirmed). A track can be two-way (metro, light rail): there only a
+		-- one-way track says which way vehicles stop, else no arrow rather than a guess (user, v1.1 run 1).
 		local c1, c2 = nil, nil
-		if e.forwardOnly == true then c1, c2 = e.conns[1], e.conns[2] end
+		if not one_way_only or e.forwardOnly == true then c1, c2 = e.conns[1], e.conns[2] end
 		local g = e.geometry
 		if c2 and c2.entity == node.entity and c2.index == node.index then
 			return { x = g.params.tangent[2].x, y = g.params.tangent[2].y },
@@ -221,7 +222,7 @@ function platforms.list(group, ed)
 				local p = { group = group, station = si, terminal = ti, flat = flat, entity = station, carriers = carriers,
 					arrow = "none", usable = true }
 				if road_like(carriers) then
-					local hok, tangent, pos = pcall(heading_of, t)
+					local hok, tangent, pos = pcall(heading_of, t, not carriers[carrier("ROAD")])
 					if hok and tangent then
 						p.arrow, p.tangent, p.pos, p.street = "one_way", tangent, pos, true
 					end

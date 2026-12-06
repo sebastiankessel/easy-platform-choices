@@ -111,6 +111,17 @@ describe("platforms.list", function()
 		for i = 1, 3 do assert.are.equal("none", list[i].arrow) end
 	end)
 
+	it("keeps a bus stop's arrow on any lane, also one not marked one-way (user: the probe's rule works)", function()
+		mock.station_group(100, { 101 })
+		mock.station(101, 100, 1, { pax({ vehicleNodeId = { entity = 900, index = 2 } }) }, { { ROAD } })
+		mock.entity(900, { TRANSPORT_NETWORK = { edges = {
+			{ conns = { { entity = 900, index = 1 }, { entity = 900, index = 2 } },
+				geometry = { params = { pos = { { x = 0, y = 0 }, { x = 10, y = 5 } },
+					tangent = { { x = 1, y = 0 }, { x = 0, y = 3 } } }, height = { x = 1, y = 2 } } },
+		} } })
+		assert.are.equal("one_way", platforms.list(100, ed())[1].arrow)
+	end)
+
 	it("reads a road terminal's stopping direction from the edge that meets its vehicle node", function()
 		mock.station_group(100, { 101 })
 		mock.station(101, 100, 1, { pax({ vehicleNodeId = { entity = 900, index = 2 } }) }, { { ROAD } })
