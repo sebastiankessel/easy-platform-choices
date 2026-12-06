@@ -36,7 +36,7 @@
                 "Right-hand",
                 "Left-hand"
             ],
-            "defaultIndex": 0
+            "defaultIndex": 1
         },
         {
             "key": "epc_debug",

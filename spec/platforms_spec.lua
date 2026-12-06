@@ -201,11 +201,14 @@ describe("platforms on two-way tracks", function()
 				tangent = { { x = 1, y = 0 }, { x = 1, y = 0 } } }, height = { x = 0, y = 0 } } }
 	end
 
-	it("draws the assumed arrows only when the player picked a side", function()
+	it("draws the assumed arrows unless the player switched them off", function()
 		mock.station_group(100, { 101 })
 		mock.station(101, 100, 1, { pax({ vehicleNodeId = { entity = 900, index = 1 } }),
 			pax({ vehicleNodeId = { entity = 900, index = 2 } }) }, { { TRAM }, { TRAM } })
 		mock.entity(900, { TRANSPORT_NETWORK = { edges = { two_way_tram(1, 5), two_way_tram(2, -5) } } })
+		unload_mod()
+		mock.mod_params({ kesso247_easy_platform_choices = { epc_track_side = 1 } })
+		platforms = load_mod("platforms")
 		local list = platforms.list(100, { stops = {} })
 		assert.are.equal("none", list[1].arrow)
 		unload_mod()
