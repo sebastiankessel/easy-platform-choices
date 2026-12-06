@@ -147,6 +147,79 @@ describe("install.late", function()
 			assert.are.equal("ScramjetMaster", node.children[1].layout.children[1].name)
 		end)
 
+		-- issue 10: CallOriginalRecipe's own lookup fails ("react.lua:464: attempt to call field '?'") and the Line
+		-- Manager window opened empty
+		describe("when CallOriginalRecipe's lookup is broken (issue 10)", function()
+			local function game_rapi()
+				return { ReplaceRecipe = function(original, replacement)
+					replaced[original] = replacement
+					_react.recipeReplace[fake.react.GetRecipeId(original)] = replacement
+				end }
+			end
+			local function original_fn(name)
+				return function(...)
+					local node = { kind = "GameOriginal", name = name, args = table.pack(...) }
+					return node
+				end
+			end
+
+			before_each(function()
+				fake.react.CallOriginalRecipe = function() error("[string \"::/gui/main/react.lua\"]:464: attempt to call field '?' (a nil value)") end
+				_react.originalRecipeFn = {
+					ManagerWindowContent = original_fn("ManagerWindowContent"),
+					LineVehicleManagerHudIconMaster = original_fn("LineVehicleManagerHudIconMaster"),
+				}
+			end)
+
+			it("draws the game's window from the function the game keeps for it", function()
+				load_mod("install").late(game_rapi())
+				local params = { line = 7 }
+				local wnode = fake.mount(replaced[window.ManagerWindowContent]).render(params)
+				assert.are.equal(1, #wnode.children)
+				assert.are.equal("GameOriginal", wnode.children[1].kind)
+				assert.are.equal(params, wnode.children[1].args[1])
+				assert.are.equal(0, logged("can't draw the game's ManagerWindowContent"))
+			end)
+
+			it("keeps the function it took at load time when another mod empties the table later", function()
+				load_mod("install").late(game_rapi())
+				_react.originalRecipeFn = {}
+				local wnode = fake.mount(replaced[window.ManagerWindowContent]).render({})
+				assert.are.equal("GameOriginal", wnode.children[1].kind)
+			end)
+
+			it("gives the window back to the game when nothing can draw it, logging once", function()
+				_react.originalRecipeFn = {}
+				local install = load_mod("install")
+				install.late(game_rapi())
+				local ours = replaced[window.ManagerWindowContent]
+				assert.are.equal(ours, _react.recipeReplace["ManagerWindowContent"])
+				local win = fake.mount(ours)
+				local wnode = win.render({})
+				win.render({})
+				assert.are.equal(0, #wnode.children)
+				assert.is_nil(_react.recipeReplace["ManagerWindowContent"])
+				assert.are.equal(1, logged("can't draw the game's ManagerWindowContent"))
+				assert.are.equal(1, logged("gave ManagerWindowContent back to the game"))
+			end)
+
+			it("leaves a later mod's replacement alone when giving back", function()
+				_react.originalRecipeFn = {}
+				load_mod("install").late(game_rapi())
+				local later = fake.react.RegisterRecipe("LaterMod", function() end)
+				_react.recipeReplace["ManagerWindowContent"] = later
+				fake.mount(replaced[window.ManagerWindowContent]).render({})
+				assert.are.equal(later, _react.recipeReplace["ManagerWindowContent"])
+				assert.are.equal(0, logged("gave ManagerWindowContent back"))
+			end)
+
+			it("draws the game's icon under the buttons", function()
+				load_mod("install").late(game_rapi())
+				local node = fake.mount(replaced[hud.LineVehicleManagerHudIconMaster]).render({ entity = 5, index = -1, details = {} }, cp())
+				assert.are.equal("GameOriginal", node.children[1].layout.children[1].kind)
+			end)
+		end)
+
 		it("falls back to the game's icon when the other mod's replacement fails", function()
 			_react.recipeReplace["LineVehicleManagerHudIconMaster"] = function() error("their bug") end
 			load_mod("install").late(rapi())
