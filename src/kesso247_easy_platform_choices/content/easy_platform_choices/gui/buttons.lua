@@ -2,9 +2,9 @@
 -- .planning/01-probe-results.md).
 --
 -- Far out, one row of buttons below each station group's icon. Zoomed in, the game swaps that icon for one per
--- terminal (often more than one per platform). Icons of one station that are close on screen form a cluster: one
--- icon of each cluster draws a single row above it, one button per platform in the cluster, in screen order; the
--- other icons draw none (buttons.plan). Arrows follow the camera: a main-thread tick in a wrapper of the editor
+-- terminal (often more than one per platform). Icons of one station that are close on screen, or whose rows would
+-- overlap, form a cluster: its top icon draws a single row above it, one button per platform in the cluster, in
+-- platform order; the other icons draw none (buttons.plan). Arrows follow the camera: a main-thread tick in a wrapper of the editor
 -- window projects each platform's stopping direction onto the screen (the HUD icons render on worker threads,
 -- where the camera can't be read).
 --
@@ -51,34 +51,46 @@ end
 -- Zoomed-in layout (v1.1). Before, every terminal icon drew its own platform's button and buttons of icons that
 -- overlapped were pushed sideways. That jittered: a platform with several icons kept one screen position, taken
 -- from whichever icon drew last, and the pushed buttons widened the icon, which moved the measured position again.
--- Now each icon has its own position, a cluster's row is drawn once, and clusters, hosts and order change only
--- past a margin (STAY, STICK), so small moves of the camera or of the icons don't redraw anything.
+-- Now each icon has its own position and a cluster's row is drawn once. Clusters and hosts change only past a
+-- margin (STAY, ROW_GAP), so small moves of the camera or of the icons don't redraw anything.
 --
--- How close two icons must be to share a row, {x, y} on screen: "icon" = the game icons' boxes (UI units; a
--- button is about 46-80 wide and 34-52 high with its margins), "street" = road stops' stopping points
--- (world2Screen, as Task 9 tuned them).
+-- How close two icons must be to share a row, {x, y} on screen: "icon" = the game icons' boxes (UI units),
+-- "street" = road stops' stopping points (world2Screen, as Task 9 tuned them).
 buttons.NEAR = { icon = { 84, 64 }, street = { 160, 120 } }
-buttons.STAY = 1.4   -- icons that shared a row keep sharing it until this much farther apart
-buttons.STICK = 0.15 -- of NEAR's x: how far two buttons must cross on screen before they swap places
+buttons.STAY = 1.4 -- icons that shared a row keep sharing it until this much farther apart
+-- A row's size in UI units (buttons.css.lua: up to 80 x 52 with margins), how far above the measured bottom of
+-- the game's icon it starts (the icon with its number badge), and the space two rows of one station keep: rows
+-- that would come closer than a button's width join (in game, v1.1 run 1: a busy rail station drew three rows
+-- over or right beside each other, often with the same platforms)
+buttons.BUTTON_W = 80
+buttons.ROW_H = 52
+buttons.ICON_H = 70
+buttons.ROW_GAP = 80
+buttons.TOP_BAND = 24 -- icons this close to the top one count as top when picking the row's icon
+buttons.ROW_STAY = 120 -- joined rows split only once this much space would be between them
 
-local function by_x(u, v)
-	if u.x ~= v.x then return u.x < v.x end
+local function by_top(u, v)
+	if u.iy ~= v.iy then return u.iy < v.iy end
+	if u.ix ~= v.ix then return u.ix < v.ix end
 	return u.ikey < v.ikey
 end
 
 --- entries: the terminal icons on screen, { ikey (the icon), key (its platform), flat, group, x, y, kind ("icon"
 -- or "street"), ix, iy (the icon box, also for "street"; default x, y), solo (harbours and airports: never share
--- a row) }. prev: the last result, or nil. Icons of different kinds (a bus stop beside a train platform) are
--- compared by their icon boxes.
--- Returns { host_of = { ikey -> the ikey that draws its row }, rows = { host ikey -> platform keys, left to right } }.
--- Icons of one station group and kind form a cluster when a chain of close pairs links them. A cluster's row is
--- drawn by the icon that drew it before, else by its middle icon; it has one button per platform, so a platform
--- with several icons in the cluster gets one button.
+-- a row) }. prev: the last result, or nil.
+-- Returns { host_of = { ikey -> the ikey that draws its row }, rows = { host ikey -> platform keys by number } }.
+-- Icons of one station group form a cluster when a chain of close pairs links them (icons of different kinds,
+-- a bus stop beside a train platform, are compared by their icon boxes), or when their rows would overlap. A
+-- cluster's row is drawn by the icon that drew it before, else by a top icon near its middle, so it sits above
+-- the cluster. It has one button per platform, in platform order, so a platform with several icons in it gets one button.
 function buttons.plan(entries, prev)
 	prev = prev or {}
-	local prev_host, prev_rows = prev.host_of or {}, prev.rows or {}
+	local prev_host = prev.host_of or {}
 	local list = {}
-	for i, e in ipairs(entries) do list[i] = e end
+	for i, e in ipairs(entries) do
+		list[i] = { ikey = e.ikey, key = e.key, flat = e.flat, group = e.group, x = e.x, y = e.y, kind = e.kind,
+			ix = e.ix or e.x, iy = e.iy or e.y, solo = e.solo }
+	end
 	table.sort(list, function(u, v) return u.ikey < v.ikey end)
 	local parent = {}
 	for i = 1, #list do parent[i] = i end
@@ -89,6 +101,7 @@ function buttons.plan(entries, prev)
 		end
 		return i
 	end
+	local function shared(a, b) return prev_host[a.ikey] ~= nil and prev_host[a.ikey] == prev_host[b.ikey] end
 	for i = 1, #list do
 		local a = list[i]
 		for j = i + 1, #list do
@@ -97,82 +110,106 @@ function buttons.plan(entries, prev)
 				local same = a.kind == b.kind
 				local near = same and buttons.NEAR[a.kind] or buttons.NEAR.icon
 				local ax, ay, bx, by = a.x, a.y, b.x, b.y
-				if not same then ax, ay, bx, by = a.ix or a.x, a.iy or a.y, b.ix or b.x, b.iy or b.y end
-				local f = 1
-				if prev_host[a.ikey] ~= nil and prev_host[a.ikey] == prev_host[b.ikey] then f = buttons.STAY end
+				if not same then ax, ay, bx, by = a.ix, a.iy, b.ix, b.iy end
+				local f = shared(a, b) and buttons.STAY or 1
 				if math.abs(ax - bx) < near[1] * f and math.abs(ay - by) < near[2] * f then
 					parent[root(j)] = root(i)
 				end
 			end
 		end
 	end
-	local clusters, roots = {}, {}
-	for i, e in ipairs(list) do
-		local r = root(i)
-		if clusters[r] == nil then
-			clusters[r] = {}
-			roots[#roots + 1] = r
-		end
-		local c = clusters[r]
-		c[#c + 1] = e
-	end
-	local out = { host_of = {}, rows = {} }
-	for _, r in ipairs(roots) do
-		local members = clusters[r]
-		local host = nil
-		for _, m in ipairs(members) do
-			if prev_host[m.ikey] == m.ikey then host = m break end
-		end
-		if host == nil then
-			local sorted = {}
-			for i, m in ipairs(members) do sorted[i] = m end
-			table.sort(sorted, by_x)
-			host = sorted[math.floor((#sorted + 1) / 2)]
-		end
-		-- one button per platform, at the mean x of its icons here (their icon boxes when the kinds are mixed)
-		local mixed = false
-		for _, m in ipairs(members) do if m.kind ~= host.kind then mixed = true end end
-		local keys, at = {}, {}
-		for _, m in ipairs(members) do
-			local mx = mixed and (m.ix or m.x) or m.x
-			local a = at[m.key]
-			if a == nil then
-				a = { sum = 0, n = 0, flat = m.flat }
-				at[m.key] = a
-				keys[#keys + 1] = m.key
+	local clusters, roots
+	local function gather()
+		clusters, roots = {}, {}
+		for i, e in ipairs(list) do
+			local r = root(i)
+			if clusters[r] == nil then
+				clusters[r] = { members = {}, idx = {} }
+				roots[#roots + 1] = r
 			end
-			a.sum, a.n = a.sum + mx, a.n + 1
+			local c = clusters[r]
+			c.members[#c.members + 1] = e
+			c.idx[#c.idx + 1] = i
 		end
-		local function x(k) return at[k].sum / at[k].n end
-		-- start from the order this host drew last, new platforms at the end, then swap neighbours that are
-		-- clearly the wrong way round
-		local row, used = {}, {}
-		for _, k in ipairs(prev_rows[host.ikey] or {}) do
-			if at[k] and not used[k] then
-				row[#row + 1] = k
-				used[k] = true
+		for _, r in ipairs(roots) do
+			local c = clusters[r]
+			local host = nil
+			local hosts = {}
+			for _, m in ipairs(c.members) do
+				if prev_host[m.ikey] == m.ikey then hosts[#hosts + 1] = m end
 			end
-		end
-		local fresh = {}
-		for _, k in ipairs(keys) do if not used[k] then fresh[#fresh + 1] = k end end
-		table.sort(fresh, function(u, v)
-			if x(u) ~= x(v) then return x(u) < x(v) end
-			return at[u].flat < at[v].flat
-		end)
-		for _, k in ipairs(fresh) do row[#row + 1] = k end
-		local stick = (not mixed and buttons.NEAR[host.kind] or buttons.NEAR.icon)[1] * buttons.STICK
-		for _ = 1, #row do
-			local swapped = false
-			for i = 1, #row - 1 do
-				if x(row[i]) > x(row[i + 1]) + stick then
-					row[i], row[i + 1] = row[i + 1], row[i]
-					swapped = true
+			table.sort(hosts, by_top)
+			host = hosts[1]
+			if host == nil then
+				-- the top icons (within TOP_BAND of the highest), the one nearest the cluster's middle
+				local sorted, sum = {}, 0
+				for i, m in ipairs(c.members) do
+					sorted[i] = m
+					sum = sum + m.ix
+				end
+				table.sort(sorted, by_top)
+				local mid, top = sum / #sorted, sorted[1].iy
+				for _, m in ipairs(sorted) do
+					if m.iy <= top + buttons.TOP_BAND
+						and (host == nil or math.abs(m.ix - mid) < math.abs(host.ix - mid)) then host = m end
 				end
 			end
-			if not swapped then break end
+			local seen_key, n = {}, 0
+			for _, m in ipairs(c.members) do
+				if not seen_key[m.key] then
+					seen_key[m.key] = true
+					n = n + 1
+				end
+			end
+			local layout = buttons.row_layout(n)
+			local half = layout.per_row * buttons.BUTTON_W / 2
+			local bottom = host.iy - buttons.ICON_H
+			c.host, c.keys = host, seen_key
+			c.box = { host.ix - half, bottom - layout.rows * buttons.ROW_H, host.ix + half, bottom }
 		end
-		out.rows[host.ikey] = row
-		for _, m in ipairs(members) do out.host_of[m.ikey] = host.ikey end
+	end
+	-- join clusters of one station whose rows would overlap, until none do
+	for _ = 1, #list do
+		gather()
+		local joined = false
+		for i = 1, #roots do
+			local a = clusters[roots[i]]
+			for j = i + 1, #roots do
+				local b = clusters[roots[j]]
+				if a.host.group == b.host.group and not a.host.solo and not b.host.solo then
+					local was = false
+					for _, u in ipairs(a.members) do
+						for _, v in ipairs(b.members) do if shared(u, v) then was = true break end end
+						if was then break end
+					end
+					local gap = was and buttons.ROW_STAY or buttons.ROW_GAP
+					local A, B = a.box, b.box
+					if A[1] < B[3] + gap and B[1] < A[3] + gap and A[2] < B[4] + gap and B[2] < A[4] + gap then
+						parent[root(b.idx[1])] = root(a.idx[1])
+						joined = true
+					end
+				end
+			end
+		end
+		if not joined then break end
+	end
+	gather()
+	local out = { host_of = {}, rows = {} }
+	for _, r in ipairs(roots) do
+		local c = clusters[r]
+		local row, flat = {}, {}
+		for _, m in ipairs(c.members) do
+			if flat[m.key] == nil then
+				flat[m.key] = m.flat
+				row[#row + 1] = m.key
+			end
+		end
+		table.sort(row, function(u, v)
+			if flat[u] ~= flat[v] then return flat[u] < flat[v] end
+			return u < v
+		end)
+		out.rows[c.host.ikey] = row
+		for _, m in ipairs(c.members) do out.host_of[m.ikey] = c.host.ikey end
 	end
 	return out
 end
