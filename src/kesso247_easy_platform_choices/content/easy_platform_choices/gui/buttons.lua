@@ -371,7 +371,7 @@ local function update_screen()
 			pos = e.last
 			if pos then
 				local k = key_of(e.p)
-				local w = e.p.pos and spos[k]
+				local w = e.p.street and spos[k]
 				entries[#entries + 1] = { ikey = ikey, key = k, flat = e.p.flat, group = e.p.group, ix = pos.x, iy = pos.y,
 					x = w and w.x or pos.x, y = w and w.y or pos.y, kind = w and "street" or "icon", solo = road_less(e.p) }
 			end
