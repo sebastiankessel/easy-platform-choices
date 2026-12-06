@@ -29,7 +29,7 @@
         {
             "key": "epc_track_side",
             "name": "Two-way tracks: direction",
-            "tooltip": "For train, metro and light rail stops whose track runs both ways. Off: no direction arrow. Right-hand or Left-hand: the arrow assumes trains keep to that side, like traffic on a road.",
+            "tooltip": "For train and metro stops whose track runs both ways. Off: no direction arrow. Right-hand or Left-hand: the arrow assumes trains keep to that side.",
             "uiType": "Button",
             "values": [
                 "Off",
