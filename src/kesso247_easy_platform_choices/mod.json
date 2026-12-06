@@ -27,6 +27,18 @@
             "defaultIndex": 0
         },
         {
+            "key": "epc_track_side",
+            "name": "Two-way tracks: direction",
+            "tooltip": "For train and metro stops whose track runs both ways. Off: no direction arrow. Right-hand or Left-hand: the arrow assumes trains keep to that side.",
+            "uiType": "Button",
+            "values": [
+                "Off",
+                "Right-hand",
+                "Left-hand"
+            ],
+            "defaultIndex": 1
+        },
+        {
             "key": "epc_debug",
             "name": "Debug log",
             "tooltip": "On: the mod writes each click to the game log (stdout.txt). Use it to report a problem.",
@@ -44,7 +56,7 @@
     "preRunScript": {
         "fileName": ""
     },
-    "revision": 2,
+    "revision": 3,
     "runScript": {
         "fileName": ""
     },

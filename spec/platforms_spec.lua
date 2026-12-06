@@ -115,7 +115,7 @@ describe("platforms.list", function()
 		mock.station_group(100, { 101 })
 		mock.station(101, 100, 1, { pax({ vehicleNodeId = { entity = 900, index = 2 } }) }, { { ROAD } })
 		mock.entity(900, { TRANSPORT_NETWORK = { edges = {
-			{ conns = { { entity = 900, index = 1 }, { entity = 900, index = 2 } },
+			{ conns = { { entity = 900, index = 1 }, { entity = 900, index = 2 } }, forwardOnly = true,
 				geometry = { params = { pos = { { x = 0, y = 0 }, { x = 10, y = 5 } },
 					tangent = { { x = 1, y = 0 }, { x = 0, y = 3 } } }, height = { x = 1, y = 2 } } },
 		} } })
@@ -123,6 +123,19 @@ describe("platforms.list", function()
 		assert.are.equal("one_way", p.arrow)
 		assert.are.same({ x = 0, y = 3 }, p.tangent)
 		assert.are.same({ x = 10, y = 5, z = 2 }, p.pos)
+	end)
+
+	it("has no arrow where the lane or track at the stop is two-way (metro, light rail; user, v1.1 run 1)", function()
+		mock.station_group(100, { 101 })
+		mock.station(101, 100, 1, { pax({ vehicleNodeId = { entity = 900, index = 2 } }) }, { { TRAM } })
+		mock.entity(900, { TRANSPORT_NETWORK = { edges = {
+			{ conns = { { entity = 900, index = 1 }, { entity = 900, index = 2 } }, forwardOnly = false,
+				geometry = { params = { pos = { { x = 0, y = 0 }, { x = 10, y = 5 } },
+					tangent = { { x = 1, y = 0 }, { x = 0, y = 3 } } }, height = { x = 1, y = 2 } } },
+		} } })
+		local p = platforms.list(100, ed())[1]
+		assert.are.equal("none", p.arrow)
+		assert.is_nil(p.tangent)
 	end)
 
 	it("has no arrow for a road terminal whose node meets no edge", function()
@@ -142,5 +155,70 @@ describe("platforms.list", function()
 
 	it("is empty for an entity that is not a station group", function()
 		assert.are.same({}, platforms.list(555, ed()))
+	end)
+end)
+
+-- v1.1: the player says which side trains keep to on two-way tracks (metro, light rail, trains)
+describe("platforms on two-way tracks", function()
+	local platforms
+	before_each(function()
+		mock.reset()
+		unload_mod()
+		platforms = load_mod("platforms")
+	end)
+
+	local function track(x, y, ax, ay) return { pos = { x = x, y = y }, axis = { x = ax, y = ay } } end
+
+	it("keeping right, the track right of the middle runs along the axis, the other against it", function()
+		-- axis east; track 1 north of the middle, track 2 south
+		local d = platforms.assume({ track(0, 5, 1, 0), track(0, -5, 1, 0) }, "right")
+		assert.are.same({ x = -1, y = 0 }, d[1])
+		assert.are.same({ x = 1, y = 0 }, d[2])
+	end)
+
+	it("keeping left, the other way round", function()
+		local d = platforms.assume({ track(0, 5, 1, 0), track(0, -5, 1, 0) }, "left")
+		assert.are.same({ x = 1, y = 0 }, d[1])
+		assert.are.same({ x = -1, y = 0 }, d[2])
+	end)
+
+	it("doesn't care which way round a track was laid", function()
+		local d = platforms.assume({ track(0, 5, 1, 0), track(0, -5, -1, 0) }, "right")
+		assert.are.same({ x = -1, y = 0 }, d[1])
+		assert.are.same({ x = 1, y = 0 }, d[2])
+	end)
+
+	it("gives no arrow to a lone track or one in the middle", function()
+		assert.are.same({}, platforms.assume({ track(0, 0, 1, 0) }, "right"))
+		local d = platforms.assume({ track(0, 5, 1, 0), track(0, 0, 1, 0), track(0, -5, 1, 0) }, "right")
+		assert.is_nil(d[2])
+		assert.is_truthy(d[1] and d[3])
+	end)
+
+	local function two_way_tram(index, y)
+		return { conns = { { entity = 900, index = index }, { entity = 900, index = index + 10 } }, forwardOnly = false,
+			geometry = { params = { pos = { { x = 0, y = y }, { x = 10, y = y } },
+				tangent = { { x = 1, y = 0 }, { x = 1, y = 0 } } }, height = { x = 0, y = 0 } } }
+	end
+
+	it("draws the assumed arrows unless the player switched them off", function()
+		mock.station_group(100, { 101 })
+		mock.station(101, 100, 1, { pax({ vehicleNodeId = { entity = 900, index = 1 } }),
+			pax({ vehicleNodeId = { entity = 900, index = 2 } }) }, { { TRAM }, { TRAM } })
+		mock.entity(900, { TRANSPORT_NETWORK = { edges = { two_way_tram(1, 5), two_way_tram(2, -5) } } })
+		unload_mod()
+		mock.mod_params({ kesso247_easy_platform_choices = { epc_track_side = 1 } })
+		platforms = load_mod("platforms")
+		local list = platforms.list(100, { stops = {} })
+		assert.are.equal("none", list[1].arrow)
+		unload_mod()
+		mock.mod_params({ kesso247_easy_platform_choices = { epc_track_side = 2 } })
+		platforms = load_mod("platforms")
+		list = platforms.list(100, { stops = {} })
+		assert.are.equal("one_way", list[1].arrow)
+		assert.is_true(list[1].assumed)
+		assert.are.same({ x = -1, y = 0 }, list[1].tangent)
+		assert.are.same({ x = 1, y = 0 }, list[2].tangent)
+		assert.is_nil(list[1].street)
 	end)
 end)

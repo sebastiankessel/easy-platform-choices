@@ -2,15 +2,17 @@
 -- .planning/01-probe-results.md).
 --
 -- Far out, one row of buttons below each station group's icon. Zoomed in, the game swaps that icon for one per
--- terminal: one button above each terminal's icon, side by side where two terminals' icons overlap on screen
--- (both kerbs of a bus stop). Arrows follow the camera: a main-thread tick in a wrapper of the editor window
--- projects each platform's stopping direction onto the screen (the HUD icons render on worker threads, where
--- the camera can't be read).
+-- terminal (often more than one per platform). Icons of one station that are close on screen, or whose rows would
+-- overlap, form a cluster: its top icon draws a single row above it, one button per platform in the cluster, in
+-- platform order; the other icons draw none (buttons.plan). Arrows follow the camera: a main-thread tick in a wrapper of the editor
+-- window projects each platform's stopping direction onto the screen (the HUD icons render on worker threads,
+-- where the camera can't be read).
 --
 -- buttons.master(draw_previous) -> the recipe that replaces LineVehicleManagerHudIconMaster
 -- buttons.window(draw_previous) -> the recipe that wraps ManagerWindowContent (the main-thread tick)
 -- buttons.row_layout(count)     -> {rows, per_row}, at most 6 per row
 -- buttons.shows(mode, creating) -> whether the buttons show in this editor mode (spec "When the buttons show")
+-- buttons.plan(entries, prev)   -> which terminal icon draws which buttons (see there)
 local P = "kesso247_easy_platform_choices::/easy_platform_choices/gui/"
 local actions = require(P .. "actions.lua")
 local editor = require(P .. "editor.lua")
@@ -44,6 +46,180 @@ function buttons.collapsed(distance, was)
 	if distance == nil then return false end
 	if was then return distance > buttons.EXPAND_AT end
 	return distance > buttons.COLLAPSE_AT
+end
+
+-- Zoomed-in layout (v1.1). Before, every terminal icon drew its own platform's button and buttons of icons that
+-- overlapped were pushed sideways. That jittered: a platform with several icons kept one screen position, taken
+-- from whichever icon drew last, and the pushed buttons widened the icon, which moved the measured position again.
+-- Now each icon has its own position and a cluster's row is drawn once. Clusters and hosts change only past a
+-- margin (STAY, ROW_GAP), so small moves of the camera or of the icons don't redraw anything.
+--
+-- How close two icons must be to share a row, {x, y} on screen: "icon" = the game icons' boxes (UI units),
+-- "street" = road stops' stopping points (world2Screen, as Task 9 tuned them).
+buttons.NEAR = { icon = { 84, 64 }, street = { 160, 120 } }
+buttons.STAY = 1.4 -- icons that shared a row keep sharing it until this much farther apart
+-- A row's size in UI units (buttons.css.lua: up to 80 x 52 with margins), how far above the measured bottom of
+-- the game's icon it starts (the icon with its number badge), and the space two rows of one station keep: rows
+-- that would come closer than a button's width join (in game, v1.1 run 1: a busy rail station drew three rows
+-- over or right beside each other, often with the same platforms)
+buttons.BUTTON_W = 80
+buttons.ROW_H = 52
+buttons.ICON_H = 70
+buttons.ROW_GAP = 80
+buttons.TOP_BAND = 24 -- icons this close to the top one count as top when picking the row's icon
+buttons.ROW_STAY = 120 -- joined rows split only once this much space would be between them
+
+local function by_top(u, v)
+	if u.iy ~= v.iy then return u.iy < v.iy end
+	if u.ix ~= v.ix then return u.ix < v.ix end
+	return u.ikey < v.ikey
+end
+
+--- entries: the terminal icons on screen, { ikey (the icon), key (its platform), flat, group, x, y, kind ("icon"
+-- or "street"), ix, iy (the icon box, also for "street"; default x, y), solo (harbours and airports: never share
+-- a row) }. prev: the last result, or nil.
+-- Returns { host_of = { ikey -> the ikey that draws its row }, rows = { host ikey -> platform keys by number } }.
+-- Icons of one station group form a cluster when a chain of close pairs links them (icons of different kinds,
+-- a bus stop beside a train platform, are compared by their icon boxes), or when their rows would overlap. A
+-- cluster's row is drawn by the icon that drew it before, else by a top icon near its middle, so it sits above
+-- the cluster. It has one button per platform, in platform order, so a platform with several icons in it gets one button.
+function buttons.plan(entries, prev)
+	prev = prev or {}
+	local prev_host = prev.host_of or {}
+	local list = {}
+	for i, e in ipairs(entries) do
+		list[i] = { ikey = e.ikey, key = e.key, flat = e.flat, group = e.group, x = e.x, y = e.y, kind = e.kind,
+			ix = e.ix or e.x, iy = e.iy or e.y, solo = e.solo }
+	end
+	table.sort(list, function(u, v) return u.ikey < v.ikey end)
+	local parent = {}
+	for i = 1, #list do parent[i] = i end
+	local function root(i)
+		while parent[i] ~= i do
+			parent[i] = parent[parent[i]]
+			i = parent[i]
+		end
+		return i
+	end
+	local function shared(a, b) return prev_host[a.ikey] ~= nil and prev_host[a.ikey] == prev_host[b.ikey] end
+	for i = 1, #list do
+		local a = list[i]
+		for j = i + 1, #list do
+			local b = list[j]
+			if not a.solo and not b.solo and a.group == b.group then
+				local same = a.kind == b.kind
+				local near = same and buttons.NEAR[a.kind] or buttons.NEAR.icon
+				local ax, ay, bx, by = a.x, a.y, b.x, b.y
+				if not same then ax, ay, bx, by = a.ix, a.iy, b.ix, b.iy end
+				local f = shared(a, b) and buttons.STAY or 1
+				if math.abs(ax - bx) < near[1] * f and math.abs(ay - by) < near[2] * f then
+					parent[root(j)] = root(i)
+				end
+			end
+		end
+	end
+	local clusters, roots
+	local function gather()
+		clusters, roots = {}, {}
+		for i, e in ipairs(list) do
+			local r = root(i)
+			if clusters[r] == nil then
+				clusters[r] = { members = {}, idx = {} }
+				roots[#roots + 1] = r
+			end
+			local c = clusters[r]
+			c.members[#c.members + 1] = e
+			c.idx[#c.idx + 1] = i
+		end
+		for _, r in ipairs(roots) do
+			local c = clusters[r]
+			local host = nil
+			local hosts = {}
+			for _, m in ipairs(c.members) do
+				if prev_host[m.ikey] == m.ikey then hosts[#hosts + 1] = m end
+			end
+			table.sort(hosts, by_top)
+			host = hosts[1]
+			if host == nil then
+				-- the top icons (within TOP_BAND of the highest), the one nearest the cluster's middle
+				local sorted, sum = {}, 0
+				for i, m in ipairs(c.members) do
+					sorted[i] = m
+					sum = sum + m.ix
+				end
+				table.sort(sorted, by_top)
+				local mid, top = sum / #sorted, sorted[1].iy
+				for _, m in ipairs(sorted) do
+					if m.iy <= top + buttons.TOP_BAND
+						and (host == nil or math.abs(m.ix - mid) < math.abs(host.ix - mid)) then host = m end
+				end
+			end
+			local seen_key, n = {}, 0
+			for _, m in ipairs(c.members) do
+				if not seen_key[m.key] then
+					seen_key[m.key] = true
+					n = n + 1
+				end
+			end
+			local layout = buttons.row_layout(n)
+			local half = layout.per_row * buttons.BUTTON_W / 2
+			local bottom = host.iy - buttons.ICON_H
+			c.host, c.keys = host, seen_key
+			c.box = { host.ix - half, bottom - layout.rows * buttons.ROW_H, host.ix + half, bottom }
+		end
+	end
+	-- join clusters of one station whose rows would overlap, until none do
+	for _ = 1, #list do
+		gather()
+		local joined = false
+		for i = 1, #roots do
+			local a = clusters[roots[i]]
+			for j = i + 1, #roots do
+				local b = clusters[roots[j]]
+				if a.host.group == b.host.group and not a.host.solo and not b.host.solo then
+					local was = false
+					for _, u in ipairs(a.members) do
+						for _, v in ipairs(b.members) do if shared(u, v) then was = true break end end
+						if was then break end
+					end
+					local gap = was and buttons.ROW_STAY or buttons.ROW_GAP
+					local A, B = a.box, b.box
+					if A[1] < B[3] + gap and B[1] < A[3] + gap and A[2] < B[4] + gap and B[2] < A[4] + gap then
+						parent[root(b.idx[1])] = root(a.idx[1])
+						joined = true
+					end
+				end
+			end
+		end
+		if not joined then break end
+	end
+	gather()
+	local out = { host_of = {}, rows = {} }
+	for _, r in ipairs(roots) do
+		local c = clusters[r]
+		local row, flat = {}, {}
+		for _, m in ipairs(c.members) do
+			if flat[m.key] == nil then
+				flat[m.key] = m.flat
+				row[#row + 1] = m.key
+			end
+		end
+		table.sort(row, function(u, v)
+			if flat[u] ~= flat[v] then return flat[u] < flat[v] end
+			return u < v
+		end)
+		out.rows[c.host.ikey] = row
+		for _, m in ipairs(c.members) do out.host_of[m.ikey] = c.host.ikey end
+	end
+	return out
+end
+
+-- the plan as text: equal when nothing on screen has to change
+function buttons.plan_text(plan)
+	local parts = {}
+	for ikey, row in pairs(plan.rows or {}) do parts[#parts + 1] = ikey .. "=" .. table.concat(row, ",") end
+	table.sort(parts)
+	return table.concat(parts, " ")
 end
 
 function buttons.shows(mode, creating)
@@ -90,10 +266,11 @@ end
 local seen = {}         -- key -> platform drawn recently
 local angle = {}        -- key -> screen angle of the stopping direction, degrees, clockwise from right
 local spos = {}         -- key -> screen position of the stopping point
-local shift_of = {}     -- key -> sideways shift of its zoomed-in button, in button widths from centred
--- key -> { ref, p }: the node ref around the game's own terminal icon, whose screen box says where the icon is.
--- Works for every carrier (rail has no world position from the API) and follows the camera (Task 7, R9).
+-- ikey -> { ref, p }: the node ref around one of the game's terminal icons (its screen box says where the icon
+-- is; works for every carrier and follows the camera, Task 7, R9) and the platform it stands for. Keyed by icon:
+-- a platform often has several icons.
 local icons = {}
+local plan_now = { host_of = {}, rows = {} } -- buttons.plan, from the window's tick
 local zoomed_out = false -- buttons.collapsed, from the window's tick
 local opened = {}        -- group -> { hovering, left = frame }: a pill opened by hovering it
 local frame = 0
@@ -138,7 +315,8 @@ end
 local atan2 = math.atan2 or math.atan
 
 -- Main thread only. Projects each recent platform's stopping point, and a point 8 m further along its
--- stopping direction, onto the screen; stores the angle and the sideways shifts of overlapping icons.
+-- stopping direction, onto the screen and stores the angle; reads where each terminal icon is and lays out the
+-- zoomed-in rows (buttons.plan, kept in plan_now).
 local function update_screen()
 	local cam = api.gui.camera
 	local changed = false
@@ -166,65 +344,45 @@ local function update_screen()
 					p.pos.y + 8 * p.tangent.y / len, p.pos.z))
 				local deg = math.deg(atan2(b.y - a.y, b.x - a.x))
 				local old = angle[k]
-				if old == nil or math.abs(((deg - old + 180) % 360) - 180) > 2 then
+				if old == nil or math.abs(((deg - old + 180) % 360) - 180) > 4 then
 					angle[k] = deg
 					changed = true
 				end
 			end
 		end
 	end
-	-- where each mounted terminal icon is on screen now (bottom centre of the game's icon)
-	local at = {}
-	for k, e in pairs(icons) do
+	-- where each mounted terminal icon is on screen now (bottom centre of the game's icon). A selected stop's icon
+	-- gets the game's name label, which widens its box (Task 9): a platform with a stopping point on the street
+	-- uses that point instead; trains have none and keep the icon box.
+	local entries = {}
+	for ikey, e in pairs(icons) do
 		-- an unmounted icon's ref has expired: get() on it makes the game log a stack trace, so ask first
+		-- (only an expired ref drops the icon: one not laid out yet keeps its last position, or waits for one)
+		local expired = false
 		local ok, pos = pcall(function()
-			if e.ref:hasExpired() then return nil end
+			if e.ref:hasExpired() then expired = true return nil end
 			local node = e.ref:get()
 			return node and node:getPosition(0.5, 1.0)
 		end)
-		if ok and pos then at[k] = { x = pos.x, y = pos.y, p = e.p, near = { 52, 60 } } else icons[k] = nil end
-	end
-	-- Task 9: a selected stop's icon gets the game's name label, which widens its box and moved its centre, so bus
-	-- buttons slid onto each other. A platform with a stopping point on the street uses that point instead (as in
-	-- Task 7); the icon box stays for trains, which have none.
-	for k, e in pairs(at) do
-		local w = spos[k]
-		if e.p.pos and w then at[k] = { x = w.x, y = w.y, p = e.p, near = { 160, 120 } } end
-	end
-	-- terminal icons of one station that overlap on screen: their buttons side by side, left to right as the icons
-	-- appear (one button width apart), so the order follows the camera as it turns
-	local new_shift = {}
-	for k, me in pairs(at) do
-		local s = 0
-		if not road_less(me.p) then
-			local cluster = {}
-			for k2, o in pairs(at) do
-				if o.p.group == me.p.group and not road_less(o.p)
-					and math.abs(o.x - me.x) < me.near[1] and math.abs(o.y - me.y) < me.near[2] then
-					cluster[#cluster + 1] = { x = o.x, flat = o.p.flat, k = k2 }
-				end
+		if expired then
+			icons[ikey] = nil
+		else
+			if ok and pos then e.last = { x = pos.x, y = pos.y } end
+			pos = e.last
+			if pos then
+				local k = key_of(e.p)
+				local w = e.p.street and spos[k]
+				entries[#entries + 1] = { ikey = ikey, key = k, flat = e.p.flat, group = e.p.group, ix = pos.x, iy = pos.y,
+					x = w and w.x or pos.x, y = w and w.y or pos.y, kind = w and "street" or "icon", solo = road_less(e.p) }
 			end
-			table.sort(cluster, function(u, v) if u.x ~= v.x then return u.x < v.x end return u.flat < v.flat end)
-			for r, c in ipairs(cluster) do if c.k == k then s = 2 * (r - 1) - (#cluster - 1) end end
-		end
-		new_shift[k] = s
-	end
-	local moved = {}
-	for k, v in pairs(new_shift) do
-		if shift_of[k] ~= v then
-			shift_of[k] = v
-			changed = true
-			local e = at[k]
-			moved[#moved + 1] = string.format("%s at %d,%d by %s -> %d", k, math.floor(e.x), math.floor(e.y),
-				e.near[1] == 160 and "street" or "icon", v)
 		end
 	end
-	if #moved > 0 and settings.debug() then
-		table.sort(moved)
-		log.say("layout: " .. table.concat(moved, "; "))
-	end
-	for k in pairs(shift_of) do
-		if new_shift[k] == nil then shift_of[k] = nil end
+	local plan = buttons.plan(entries, plan_now)
+	local before, after = buttons.plan_text(plan_now), buttons.plan_text(plan)
+	plan_now = plan
+	if before ~= after then
+		changed = true
+		if settings.debug() then log.say("layout: " .. after) end
 	end
 	if changed then screen_version = screen_version + 1 end
 end
@@ -520,15 +678,6 @@ local function register()
 		return builtin.BoxLayout{}
 	end)
 
-	local Gap = react.RegisterRecipe("EpcGap", function()
-		local ok, node = pcall(function()
-			return builtin.BoxLayout{ children = { builtin.TextView{ meta = { class = "epc-gap" }, text = "" } } }
-		end)
-		if ok then return node end
-		log.once("gap failed: " .. tostring(node))
-		return builtin.BoxLayout{}
-	end)
-
 	-- the row (or zoomed in: the single button) for one map icon, or nil
 	local function row_for(hip, cp, ikey, icon_ref)
 		local line_util = require("::/gui/line_vehicle_mgmt/line_util.tl")
@@ -549,18 +698,39 @@ local function register()
 			local pl = look.pill(ed, list)
 			return { above = false, node = Pill{ meta = { localKey = "pill:" .. group .. ":" .. pl.key }, group = group, pill = pl } }
 		end
-		local nodes = {}
-		for _, p in ipairs(list) do
-			if not terminal_icon or (p.station == st.stationIndex1 and p.terminal == st.terminalIndex1) then
-				local b = look.button(ed, p, mods)
-				local rotation = nil
-				if p.arrow == "one_way" then
-					seen[key_of(p)] = p
-					rotation = angle[key_of(p)]
+		-- which platforms' buttons this icon draws: far out, all of the group's; zoomed in, its cluster's row
+		-- (buttons.plan), or none when another icon of its cluster draws it
+		local drawn = list
+		if terminal_icon then
+			local own = nil
+			for _, p in ipairs(list) do
+				if p.station == st.stationIndex1 and p.terminal == st.terminalIndex1 then
+					own = key_of(p)
+					seen[own] = p
+					local e = icons[ikey]
+					if e and e.ref == icon_ref then e.p = p else icons[ikey] = { ref = icon_ref, p = p } end
 				end
-				nodes[#nodes + 1] = Button{ meta = { localKey = key_of(p) .. ":" .. b.key },
-					cp = cp, p = p, b = b, rotation = rotation }
 			end
+			if own == nil then return nil end
+			-- an icon the plan doesn't know yet (just mounted) draws its own platform's button, as before v1.1
+			local row = plan_now.rows[ikey]
+			if row == nil and plan_now.host_of[ikey] == nil then row = { own } end
+			if row == nil then return nil end
+			local by_key = {}
+			for _, p in ipairs(list) do by_key[key_of(p)] = p end
+			drawn = {}
+			for _, k in ipairs(row) do drawn[#drawn + 1] = by_key[k] end
+		end
+		local nodes = {}
+		for _, p in ipairs(drawn) do
+			local b = look.button(ed, p, mods)
+			local rotation = nil
+			if p.arrow == "one_way" then
+				seen[key_of(p)] = p
+				rotation = angle[key_of(p)]
+			end
+			nodes[#nodes + 1] = Button{ meta = { localKey = key_of(p) .. ":" .. b.key },
+				cp = cp, p = p, b = b, rotation = rotation }
 		end
 		if #nodes == 0 then return nil end
 		local layout = buttons.row_layout(#nodes)
@@ -572,25 +742,7 @@ local function register()
 				current = {}
 			end
 		end
-		local item = builtin.BoxLayout{ children = rows }
-		if terminal_icon then
-			local k = nil
-			for _, p in ipairs(list) do
-				if p.station == st.stationIndex1 and p.terminal == st.terminalIndex1 then
-					k = key_of(p)
-					seen[k] = p
-					icons[k] = { ref = icon_ref, p = p }
-				end
-			end
-			local sh = k and shift_of[k] or 0
-			if sh ~= 0 then
-				local parts = {}
-				for _ = 1, math.max(sh, 0) do parts[#parts + 1] = Gap{} end
-				parts[#parts + 1] = item
-				for _ = 1, math.max(-sh, 0) do parts[#parts + 1] = Gap{} end
-				item = builtin.BoxLayout{ orientation = builtin.type.Orientation.Horizontal, children = parts }
-			end
-		end
+		local item = builtin.BoxLayout{ meta = { class = "epc-stack" }, children = rows }
 		return { above = terminal_icon, node = item }
 	end
 
@@ -617,7 +769,10 @@ function buttons.master(draw_previous)
 		end, 0.25)
 		renders = renders + 1
 		-- the game's icon, in a component whose ref gives its screen position
-		local previous = builtin.Component(react.ref(icon_ref), { layout = builtin.BoxLayout{ children = { draw_previous(hip, cp) } } })
+		-- (centred, epc-stack: a row wider than the icon no longer pushes the icon sideways, which moved the measured
+		-- position and so the layout, v1.1)
+		local previous = builtin.Component(react.ref(icon_ref), { meta = { class = "epc-stack" },
+			layout = builtin.BoxLayout{ children = { draw_previous(hip, cp) } } })
 		local ok, row = pcall(r.row_for, hip, cp, ikey, icon_ref)
 		if not ok then
 			log.once("buttons failed: " .. tostring(row))

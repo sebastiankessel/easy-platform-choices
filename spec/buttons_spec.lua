@@ -51,6 +51,20 @@ describe("settings", function()
 		assert.are.same({ ctrl = false, shift = true }, settings.modifiers())
 		assert.is_true(settings.debug())
 	end)
+
+	it("reads the side trains keep to on two-way tracks, right-hand by default", function()
+		mock.mod_params(false)
+		assert.are.equal("right", settings.track_side())
+		settings.reset()
+		mock.mod_params({ kesso247_easy_platform_choices = { epc_track_side = 1 } })
+		assert.is_nil(settings.track_side())
+		settings.reset()
+		mock.mod_params({ kesso247_easy_platform_choices = { epc_track_side = 2 } })
+		assert.are.equal("right", settings.track_side())
+		settings.reset()
+		mock.mod_params({ kesso247_easy_platform_choices = { epc_track_side = 3 } })
+		assert.are.equal("left", settings.track_side())
+	end)
 end)
 
 describe("buttons.collapsed", function()
@@ -114,11 +128,6 @@ describe("buttons child recipes", function()
 		assert.are.equal("BoxLayout", node.kind)
 		assert.are.equal(1, count("pill failed"))
 	end)
-
-	it("a gap that throws renders an empty layout", function()
-		local node = fake.mount(fake.recipe("EpcGap")).render()
-		assert.are.equal("BoxLayout", node.kind)
-	end)
 end)
 
 -- Final review, Important 2: a station rebuilt while the editor is open
@@ -146,5 +155,139 @@ describe("buttons platform list", function()
 		local fresh = buttons.refresh(old, { stops = {} })
 		assert.are.equal(102, fresh.entity)
 		assert.is_nil(buttons.refresh({ group = 100, station = 1, terminal = 5, flat = 5, entity = 101 }, { stops = {} }))
+	end)
+end)
+
+-- v1.1: zoomed in, buttons overlapped each other and the game's markers, and kept moving
+describe("buttons.plan", function()
+	local buttons
+	before_each(function()
+		mock.reset()
+		unload_mod()
+		buttons = load_mod("buttons")
+	end)
+
+	local function icon(ikey, flat, x, y, extra)
+		local e = { ikey = ikey, key = "100:" .. flat, flat = flat, group = 100, x = x, y = y, kind = "icon" }
+		for k, v in pairs(extra or {}) do e[k] = v end
+		return e
+	end
+
+	local function hosts(plan)
+		local n = 0
+		for _ in pairs(plan.rows) do n = n + 1 end
+		return n
+	end
+
+	-- the screen boxes of the rows, as buttons.plan places them
+	local function boxes(plan, entries)
+		local at, out = {}, {}
+		for _, e in ipairs(entries) do at[e.ikey] = e end
+		for host, row in pairs(plan.rows) do
+			local e, l = at[host], buttons.row_layout(#row)
+			local half, bottom = l.per_row * buttons.BUTTON_W / 2, (e.iy or e.y) - buttons.ICON_H
+			out[#out + 1] = { (e.ix or e.x) - half, bottom - l.rows * buttons.ROW_H, (e.ix or e.x) + half, bottom }
+		end
+		return out
+	end
+
+	it("draws one row for icons close on screen, one button per platform, by platform number, on the top icon", function()
+		local plan = buttons.plan({ icon("a", 2, 160, 100), icon("b", 1, 100, 110), icon("c", 3, 220, 90) })
+		assert.are.equal(1, hosts(plan))
+		assert.are.equal("a", plan.host_of.b) -- near the top, in the middle
+		assert.are.same({ "100:1", "100:2", "100:3" }, plan.rows.a)
+		plan = buttons.plan({ icon("a", 2, 160, 200), icon("b", 1, 100, 110), icon("c", 3, 220, 90) })
+		assert.are.equal("c", plan.host_of.b) -- clearly the top one
+	end)
+
+	it("gives a platform with several icons in one cluster a single button", function()
+		local plan = buttons.plan({ icon("a", 1, 100, 100), icon("b", 1, 120, 100), icon("c", 2, 170, 100) })
+		assert.are.same({ "100:1", "100:2" }, plan.rows[plan.host_of.a])
+	end)
+
+	it("keeps far apart icons, other stations and harbours on rows of their own", function()
+		local plan = buttons.plan({
+			icon("a", 1, 100, 100), icon("b", 2, 900, 100), -- far apart
+			icon("c", 1, 100, 110, { group = 200, key = "200:1" }), -- another station
+			icon("d", 3, 120, 400, { solo = true }), -- a harbour
+		})
+		assert.are.equal(4, hosts(plan))
+	end)
+
+	it("joins rows of one station that would overlap (run 1: a busy rail station drew rows over each other)", function()
+		-- the station of the screenshot: platforms 1-4 with icons at two places, 150 apart
+		local entries = {
+			icon("a1", 1, 100, 300), icon("a2", 2, 170, 300), icon("a3", 3, 240, 300), icon("a4", 4, 310, 300),
+			icon("b1", 1, 460, 310), icon("b2", 2, 530, 310), icon("b3", 3, 600, 310), icon("b4", 4, 670, 310),
+		}
+		local plan = buttons.plan(entries)
+		local list = boxes(plan, entries)
+		for i = 1, #list do
+			for j = i + 1, #list do
+				local A, B = list[i], list[j]
+				assert.is_false(A[1] < B[3] and B[1] < A[3] and A[2] < B[4] and B[2] < A[4], "rows overlap")
+			end
+		end
+		assert.are.equal(1, hosts(plan))
+		assert.are.same({ "100:1", "100:2", "100:3", "100:4" }, plan.rows[plan.host_of.a1])
+	end)
+
+	it("doesn't change while the icons move a little", function()
+		local plan = buttons.plan({ icon("a", 1, 100, 100), icon("b", 2, 180, 100), icon("c", 3, 260, 100) })
+		local text = buttons.plan_text(plan)
+		for step = 1, 20 do
+			local d = (step % 2 == 0) and 6 or -6
+			plan = buttons.plan({ icon("a", 1, 100 + d, 100 - d), icon("b", 2, 180 - d, 100 + d), icon("c", 3, 260 + d, 100) }, plan)
+			assert.are.equal(text, buttons.plan_text(plan))
+		end
+	end)
+
+	it("keeps a shared row until the rows are clearly apart (no flicker at the edge)", function()
+		local function at(x, plan) return buttons.plan({ icon("a", 1, 100, 100), icon("b", 2, x, 100) }, plan) end
+		local plan = at(180)
+		assert.are.equal(1, hosts(plan))
+		plan = at(290, plan) -- rows 110 apart: below ROW_STAY, still one
+		assert.are.equal(1, hosts(plan))
+		plan = at(340, plan)
+		assert.are.equal(2, hosts(plan))
+		plan = at(290, plan) -- above ROW_GAP: stays two
+		assert.are.equal(2, hosts(plan))
+		plan = at(200, plan) -- rows 20 apart: one again
+		assert.are.equal(1, hosts(plan))
+	end)
+
+	it("keeps the icon that draws the row while it stays in the cluster", function()
+		local plan = buttons.plan({ icon("a", 1, 100, 100), icon("b", 2, 160, 140), icon("c", 3, 220, 120) })
+		assert.are.equal("a", plan.host_of.b)
+		plan = buttons.plan({ icon("a", 1, 100, 140), icon("b", 2, 160, 110), icon("c", 3, 220, 100) }, plan)
+		assert.are.equal("a", plan.host_of.b)
+	end)
+
+	it("uses the street thresholds for stopping points", function()
+		local plan = buttons.plan({ icon("a", 1, 100, 100, { kind = "street", ix = 0, iy = 0 }),
+			icon("b", 2, 230, 100, { kind = "street", ix = 0, iy = 500 }) })
+		assert.are.equal(1, hosts(plan))
+	end)
+
+	it("plans nothing when no icon is on screen", function()
+		assert.are.same({ host_of = {}, rows = {} }, buttons.plan({}))
+	end)
+end)
+
+describe("buttons.plan, mixed stations", function()
+	local buttons
+	before_each(function()
+		mock.reset()
+		unload_mod()
+		buttons = load_mod("buttons")
+	end)
+
+	it("puts a bus stop beside a train platform in the same row, compared by their icon boxes", function()
+		local plan = buttons.plan({
+			{ ikey = "a", key = "100:1", flat = 1, group = 100, x = 100, y = 100, kind = "icon" },
+			{ ikey = "b", key = "100:2", flat = 2, group = 100, x = 900, y = 700, ix = 150, iy = 100, kind = "street" },
+		})
+		assert.are.equal(plan.host_of.a, plan.host_of.b)
+		assert.are.same({ "100:1", "100:2" }, plan.rows[plan.host_of.a])
 	end)
 end)

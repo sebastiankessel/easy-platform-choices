@@ -53,7 +53,8 @@ function data()
 	a("R::EpcPlatformPill TextView!epc-pill-more", { color = { 1, 1, 1, 1 }, margin = { 0, 0, 0, 3 }, gravity = { 0.5, 0.5 } })
 	a("R::EpcPlatformPill ImageView!epc-pill-caret", { color = { 1, 1, 1, 1 }, size = { 14, 8 }, margin = { 2, 0, 1, 0 },
 		gravity = { 0.5, 0 } })
-	-- one step of sideways shift: half the width of a narrow button with its margins
-	a("R::EpcGap TextView!epc-gap", { minSize = { 48, 2 }, maxSize = { 48, 2 } })
+	-- the map icon and our row above it, centred on each other (as the game centres its own icon's parts in
+	-- R::LineVehicleManagerHudIconMaster): a wide row must not push the icon sideways (v1.1)
+	a("R::EpcHudIconMaster !epc-stack", { gravity = { 0.5, 0.5 } })
 	return result
 end

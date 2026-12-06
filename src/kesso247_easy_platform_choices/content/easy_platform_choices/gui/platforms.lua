@@ -6,10 +6,14 @@
 --   arrow     "one_way" (road/tram with a stopping direction) or "none" (rail, water, air, no direction)
 --   tangent   {x, y} the stopping direction on the map, pos {x, y, z} the stopping point; nil without arrow.
 --             The screen angle is the caller's: it follows the camera and can only be read on the main thread.
+--   street    true for a road stop's stopping point (the buttons lay those out by it, not by the icon)
+--   assumed   true when the direction is the player's "Two-way tracks" setting, not the track's (v1.1)
 --   length    the platform length (rail only), as line_util.getTerminalLength computes it
 --   usable    false when the line can't use it; reason "cargo" (neither loads nor unloads what the line
 --             carries) or "too_short" (the game's checkLineStopForVehicleOverlength)
 -- }
+local settings = require("kesso247_easy_platform_choices::/easy_platform_choices/gui/settings.lua")
+
 local platforms = {}
 
 local function component(entity, name)
@@ -98,8 +102,8 @@ local function length_of(t)
 	return len
 end
 
--- the direction vehicles stop in at a terminal (probe, build 40444): the edge of the node's TRANSPORT_NETWORK
--- that ends at the vehicle node (tangent at its end), else one that starts there
+-- the direction vehicles stop in at a terminal (probe, build 40444): the one-way edge of the node's
+-- TRANSPORT_NETWORK that ends at the vehicle node (tangent at its end), else one that starts there
 local function heading_of(t)
 	local node = t.vehicleNodeId
 	if node == nil then return nil end
@@ -107,7 +111,10 @@ local function heading_of(t)
 	if tn == nil then return nil end
 	local out_tangent, out_pos = nil, nil
 	for _, e in ipairs(tn.edges or {}) do
-		local c1, c2 = e.conns[1], e.conns[2]
+		-- only a one-way lane or track says which way vehicles stop: a two-way one (metro, light rail, most tram
+		-- stops) gets no arrow rather than a guess (user, v1.1 run 1)
+		local c1, c2 = nil, nil
+		if e.forwardOnly == true then c1, c2 = e.conns[1], e.conns[2] end
 		local g = e.geometry
 		if c2 and c2.entity == node.entity and c2.index == node.index then
 			return { x = g.params.tangent[2].x, y = g.params.tangent[2].y },
@@ -118,6 +125,76 @@ local function heading_of(t)
 		end
 	end
 	return out_tangent, out_pos
+end
+
+-- A track's axis and position at a terminal, whichever way it may be used: the edge at the vehicle node in the
+-- station's own network (trams), else the network edges at that node (rail: the probe found none of the
+-- station's own; the transport network system has them). Returns pos {x, y, z}, axis {x, y}, or nil.
+local function track_at(t)
+	local node = t.vehicleNodeId
+	if node == nil then return nil end
+	local tn = component(node.entity, "TRANSPORT_NETWORK")
+	for _, e in ipairs(tn and tn.edges or {}) do
+		local c1, c2 = e.conns[1], e.conns[2]
+		local g = e.geometry
+		for end1 = 1, 2 do
+			local c = end1 == 1 and c1 or c2
+			if c and c.entity == node.entity and c.index == node.index then
+				return { x = g.params.pos[end1].x, y = g.params.pos[end1].y, z = end1 == 1 and g.height.x or g.height.y },
+					{ x = g.params.tangent[end1].x, y = g.params.tangent[end1].y }
+			end
+		end
+	end
+	local net = api.engine.system.transportNetworkSystem.getTpNetData()
+	local data = net and net:getNodeData(node)
+	for _, port in ipairs(data and data.ports or {}) do
+		local id = port.edgeId
+		local other = id and component(id.entity, "TRANSPORT_NETWORK")
+		local e = other and other.edges and other.edges[id.index + 1]
+		if e then
+			local c1 = e.conns and e.conns[1]
+			local at_start = c1 and c1.entity == node.entity and c1.index == node.index
+			local v = api.engine.util.transport.calcPositionAndDirection(e.geometry, at_start and 0 or 1)
+			if v and v[1] and v[2] then
+				return { x = v[1].x, y = v[1].y, z = v[1].z }, { x = v[2].x, y = v[2].y }
+			end
+		end
+	end
+	return nil
+end
+
+--- Two-way tracks of one station group (pos, axis per platform) and the side trains keep to ("right" or "left"):
+-- the direction for each, as if trains on a pair of tracks keep to that side. The tracks right of the middle of
+-- them all (looking along their common axis) go one way, those left of it the other. Returns {[i] = {x, y}},
+-- nil where a track lies in the middle or there are fewer than two.
+function platforms.assume(tracks, side)
+	local out = {}
+	if #tracks < 2 then return out end
+	local ax, ay, cx, cy = 0, 0, 0, 0
+	local first = tracks[1].axis
+	for _, tr in ipairs(tracks) do
+		local a = tr.axis
+		local len = math.sqrt(a.x * a.x + a.y * a.y)
+		if len > 0 then
+			local f = (a.x * first.x + a.y * first.y) < 0 and -1 or 1 -- tracks may be laid either way round
+			ax, ay = ax + f * a.x / len, ay + f * a.y / len
+		end
+		cx, cy = cx + tr.pos.x, cy + tr.pos.y
+	end
+	local len = math.sqrt(ax * ax + ay * ay)
+	if len == 0 then return out end
+	ax, ay, cx, cy = ax / len, ay / len, cx / #tracks, cy / #tracks
+	for i, tr in ipairs(tracks) do
+		-- how far left of the middle (left of the axis is (-ay, ax)); keeping right, the track right of the middle
+		-- runs along the axis
+		local s = (tr.pos.x - cx) * -ay + (tr.pos.y - cy) * ax
+		if math.abs(s) >= 1 then
+			local along = s < 0
+			if side == "left" then along = not along end
+			out[i] = along and { x = ax, y = ay } or { x = -ax, y = -ay }
+		end
+	end
+	return out
 end
 
 local function road_like(carriers)
@@ -132,6 +209,8 @@ function platforms.list(group, ed)
 	if sg == nil or sg.stations == nil then return list end
 	local goods = goods_of(ed)
 	local short = too_short_of(ed, group)
+	local side = settings.track_side()
+	local two_way = {} -- { p, pos, axis }: platforms on a two-way track, for the player's "Two-way tracks" setting
 	local flat = 0
 	for si, station in ipairs(sg.stations) do
 		local st = component(station, "STATION")
@@ -144,8 +223,13 @@ function platforms.list(group, ed)
 				if road_like(carriers) then
 					local hok, tangent, pos = pcall(heading_of, t)
 					if hok and tangent then
-						p.arrow, p.tangent, p.pos = "one_way", tangent, pos
+						p.arrow, p.tangent, p.pos, p.street = "one_way", tangent, pos, true
 					end
+				end
+				if side and p.arrow == "none" and (carriers[carrier("RAIL")] or carriers[carrier("TRAM")])
+					and not (carriers[carrier("WATER")] or carriers[carrier("AIR")]) then
+					local tok, pos, axis = pcall(track_at, t)
+					if tok and pos and axis then two_way[#two_way + 1] = { p = p, pos = pos, axis = axis } end
 				end
 				if carriers[carrier("RAIL")] then p.length = length_of(t) end
 				if goods and not ((goods.passengers and carries_passengers(t)) or (goods.cargo and carries_cargo(t))) then
@@ -156,6 +240,10 @@ function platforms.list(group, ed)
 				list[#list + 1] = p
 			end
 		end
+	end
+	for i, dir in pairs(platforms.assume(two_way, side)) do
+		local tr = two_way[i]
+		tr.p.arrow, tr.p.tangent, tr.p.pos, tr.p.assumed = "one_way", dir, tr.pos, true
 	end
 	return list
 end
