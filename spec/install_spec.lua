@@ -150,12 +150,14 @@ describe("install.late", function()
 		-- issue 10: CallOriginalRecipe's own lookup fails ("react.lua:464: attempt to call field '?'") and the Line
 		-- Manager window opened empty
 		describe("when CallOriginalRecipe's lookup is broken (issue 10)", function()
+			local id_of -- how the game itself names a recipe (set in before_each)
 			local function game_rapi()
 				return { ReplaceRecipe = function(original, replacement)
 					replaced[original] = replacement
-					_react.recipeReplace[fake.react.GetRecipeId(original)] = replacement
+					_react.recipeReplace[id_of(original)] = replacement
 				end }
 			end
+			local function broken() error("the game's window failed") end
 			local function original_fn(name)
 				return function(...)
 					local node = { kind = "GameOriginal", name = name, args = table.pack(...) }
@@ -164,6 +166,7 @@ describe("install.late", function()
 			end
 
 			before_each(function()
+				id_of = fake.react.GetRecipeId
 				fake.react.CallOriginalRecipe = function() error("[string \"::/gui/main/react.lua\"]:464: attempt to call field '?' (a nil value)") end
 				_react.originalRecipeFn = {
 					ManagerWindowContent = original_fn("ManagerWindowContent"),
@@ -189,7 +192,7 @@ describe("install.late", function()
 			end)
 
 			it("gives the window back to the game when nothing can draw it, logging once", function()
-				_react.originalRecipeFn = {}
+				_react.originalRecipeFn.ManagerWindowContent = broken
 				local install = load_mod("install")
 				install.late(game_rapi())
 				local ours = replaced[window.ManagerWindowContent]
@@ -204,13 +207,57 @@ describe("install.late", function()
 			end)
 
 			it("leaves a later mod's replacement alone when giving back", function()
-				_react.originalRecipeFn = {}
+				_react.originalRecipeFn.ManagerWindowContent = broken
 				load_mod("install").late(game_rapi())
 				local later = fake.react.RegisterRecipe("LaterMod", function() end)
 				_react.recipeReplace["ManagerWindowContent"] = later
 				fake.mount(replaced[window.ManagerWindowContent]).render({})
 				assert.are.equal(later, _react.recipeReplace["ManagerWindowContent"])
 				assert.are.equal(0, logged("gave ManagerWindowContent back"))
+			end)
+
+			it("leaves the window alone at load time when the game keeps no function for it", function()
+				_react.originalRecipeFn.ManagerWindowContent = nil
+				load_mod("install").late(game_rapi())
+				assert.is_nil(_react.recipeReplace["ManagerWindowContent"])
+				assert.are.equal(1, logged("can't draw the game's ManagerWindowContent (no original function)"))
+				assert.are.equal(1, logged("installed"))
+			end)
+
+			-- the react module this mod gets may not know the recipe: GetRecipeId gives nil, and CallOriginalRecipe
+			-- fails the same way (react.lua:464)
+			describe("and react.GetRecipeId doesn't know the window", function()
+				before_each(function()
+					local real = fake.react.GetRecipeId
+					fake.react.GetRecipeId = function(recipe)
+						if recipe == window.ManagerWindowContent then return nil end
+						return real(recipe)
+					end
+				end)
+
+				it("finds the window's slot and draws the game's window", function()
+					load_mod("install").late(game_rapi())
+					local wnode = fake.mount(replaced[window.ManagerWindowContent]).render({})
+					assert.are.equal("GameOriginal", wnode.children[1].kind)
+					assert.are.equal(1, logged("found ManagerWindowContent without react.GetRecipeId"))
+				end)
+
+				it("draws another mod's window it could not see before", function()
+					local theirs = fake.react.RegisterRecipe("LineManagerPlusWindow", function() end)
+					_react.recipeReplace["ManagerWindowContent"] = theirs
+					load_mod("install").late(game_rapi())
+					local wnode = fake.mount(replaced[window.ManagerWindowContent]).render({})
+					assert.are.equal("LineManagerPlusWindow", wnode.children[1].name)
+					assert.are.equal(1, logged("another mod replaced ManagerWindowContent"))
+				end)
+
+				it("gives the window back when it can't be drawn", function()
+					_react.originalRecipeFn.ManagerWindowContent = broken
+					load_mod("install").late(game_rapi())
+					fake.mount(replaced[window.ManagerWindowContent]).render({})
+					assert.is_nil(_react.recipeReplace["ManagerWindowContent"])
+					assert.are.equal(1, logged("gave ManagerWindowContent back to the game"))
+				end)
 			end)
 
 			it("draws the game's icon under the buttons", function()
