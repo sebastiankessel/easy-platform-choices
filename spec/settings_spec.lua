@@ -154,3 +154,44 @@ describe("settings kept in the save", function()
 		assert.is_false(settings.modifiers().ctrl) -- still switched for this session
 	end)
 end)
+
+describe("settings with the load after a switch", function()
+	before_each(setup)
+
+	it("keeps and saves a switch made before the load over the save's", function()
+		mock.mod_params({ [OWN] = {} })
+		saved = { switchesVersion = 1, switches = "epc_ctrl=2;epc_shift=2" }
+		settings.switch("epc_ctrl", 1) -- the mod settings' value: nothing switched, nothing to keep
+		settings.switch("epc_track_side", 3)
+		settings.load()
+		assert.are.equal("left", settings.track_side())
+		assert.is_false(settings.modifiers().shift)
+		settings.step()
+		assert.are.equal(1, writes)
+		assert.are.equal("epc_ctrl=2;epc_shift=2;epc_track_side=3", saved.switches)
+	end)
+
+	it("writes nothing when the save can't be read at the write", function()
+		mock.mod_params({ [OWN] = {} })
+		saved = { other = "kept" }
+		settings.load()
+		settings.switch("epc_ctrl", 2)
+		api.gui.game.getGuiSaveData = function() error("restricted") end
+		settings.step()
+		assert.are.equal(0, writes)
+	end)
+end)
+
+describe("settings.register with another react module loaded", function()
+	before_each(setup)
+	after_each(function() _ug_loadedModules = nil end) -- luacheck: ignore 111
+
+	it("joins the hub where Mod Settings made it", function()
+		mock.mod_params({ tuatara_mod_settings = {} })
+		local other, game = {}, { tuataraModSettings = { apiVersion = 1, pages = {}, revision = 0 } }
+		_ug_loadedModules = { ["othermod::/gui/main/react.lua"] = other, ["::/gui/main/react.lua"] = game } -- luacheck: ignore 111
+		assert.is_true(settings.register())
+		assert.is_truthy(game.tuataraModSettings.pages[OWN])
+		assert.is_nil(other.tuataraModSettings)
+	end)
+end)

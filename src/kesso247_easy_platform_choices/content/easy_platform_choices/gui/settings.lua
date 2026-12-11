@@ -14,7 +14,8 @@
 -- mod settings. A switched value applies at once (the icons redraw: settings.revision is in their signature).
 -- The switched values that differ from the mod settings are kept in the save, in this mod's GUI save data, in
 -- the format Mod Settings' own client uses: switchesVersion = 1, switches = "key=n;key=n" (n 1-based as the
--- params). The debug log is switched for the session only, never saved: each load starts with the mod
+-- params). A switch kept in the save wins over the mod settings at each load, until it is switched back in the
+-- window. The debug log is switched for the session only, never saved: each load starts with the mod
 -- settings' value, as a bug report asks for.
 local settings = {}
 
@@ -115,10 +116,13 @@ function settings.load()
 	if type(data) ~= "table" or tonumber(data.switchesVersion) ~= SAVE_VERSION or type(data.switches) ~= "string" then
 		return
 	end
+	-- a setting already switched in this session (before the load) keeps its value, and stays to be saved
+	local was_dirty, before = dirty, {}
+	for key, v in pairs(switched) do before[key] = v end
 	for key, n in string.gmatch(data.switches, "([%w_]+)=(%d+)") do
-		if not SESSION_ONLY[key] then settings.switch(key, n) end
+		if not SESSION_ONLY[key] and before[key] == nil then settings.switch(key, n) end
 	end
-	dirty = false
+	dirty = was_dirty
 end
 
 --- The page's step (Mod Settings calls it every frame, on the main thread): writes a switch into the save.
@@ -126,8 +130,12 @@ function settings.step()
 	if not dirty or not loaded or save_failed then return end
 	dirty = false
 	local ok, data = pcall(function() return api.gui.game.getGuiSaveData(MOD_ID) end)
+	if not ok then
+		save_failed = true -- writing now would drop what else the save keeps for this mod
+		return
+	end
 	local copy = {}
-	if ok and type(data) == "table" then
+	if type(data) == "table" then
 		for k, v in pairs(data) do copy[k] = v end
 	end
 	copy.switchesVersion = SAVE_VERSION
@@ -183,17 +191,21 @@ function settings.page()
 	}
 end
 
--- the game's react module, the instance its UI uses (where Mod Settings looks for the hub)
+-- the game's react module, the instance its UI uses: found as Mod Settings finds it (its hub.script.tl), in the
+-- game's table of loaded modules by a path ending in gui/main/react.lua, so both look at the same table; one
+-- that already holds a hub wins. Else, and when that table can't be read, require's.
 local function react_module()
 	local found, modules = pcall(function() return _ug_loadedModules end) -- luacheck: ignore 113
+	local first = nil
 	if found and type(modules) == "table" then
 		for path, module in pairs(modules) do
 			if type(path) == "string" and path:match("gui/main/react%.lua$") and type(module) == "table" then
-				return module
+				if rawget(module, HUB_FIELD) ~= nil then return module end
+				first = first or module
 			end
 		end
 	end
-	return require("::/gui/main/react.lua")
+	return first or require("::/gui/main/react.lua")
 end
 
 --- Hands Mod Settings this mod's page, once (at GUI bootstrap: install.late). Not when the mod settings show
