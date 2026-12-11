@@ -4,6 +4,7 @@
 local P = "kesso247_easy_platform_choices::/easy_platform_choices/gui/"
 local buttons = require(P .. "buttons.lua")
 local log = require(P .. "log.lua")
+local settings = require(P .. "settings.lua")
 
 local install = {}
 
@@ -105,6 +106,9 @@ local function chain(rapi, react, recipe, name, make)
 end
 
 function install.late(rapi)
+	-- Mod Settings' page (when that mod is in the game): its own pcall, so a failure there installs the buttons
+	local registered, rerr = pcall(settings.register)
+	if not registered then log.once("Mod Settings page failed: " .. tostring(rerr)) end
 	local ok, err = pcall(function()
 		local react = require("::/gui/main/react.lua")
 		local hud = require("::/gui/line_vehicle_mgmt/manager_hud_util.tl")

@@ -18,7 +18,16 @@ local function searcher(name)
 		local read_ok, code = pcall(read_file, path)
 		if not read_ok then return "\n\tno file '" .. path .. "'" end
 		-- named as the game names it (observed in game: debug.getinfo gives "<mod id>::/path")
-		local chunk, err = load(code, "@" .. name)
+		-- the game's Lua has no rawget, rawset, getmetatable or setmetatable (v1.2 in game: "attempt to call
+		-- global 'rawget'"): the mod's files see none of them
+		local env = setmetatable({}, {
+			__index = function(_t, k)
+				if k == "rawget" or k == "rawset" or k == "getmetatable" or k == "setmetatable" then return nil end
+				return _G[k]
+			end,
+			__newindex = function(_t, k, v) _G[k] = v end,
+		})
+		local chunk, err = load(code, "@" .. name, "t", env)
 		if not chunk then error(err) end
 		return chunk, path
 	end

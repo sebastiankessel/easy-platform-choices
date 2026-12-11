@@ -521,7 +521,7 @@ end
 local cache = {}
 local renders = 0
 local function list_of(group, ed, sig)
-	sig = sig .. "|" .. buttons.structure_key(group)
+	sig = sig .. "|" .. buttons.structure_key(group) .. "|" .. settings.revision()
 	local hit = cache[group]
 	if hit and hit.sig == sig and renders - hit.at < 600 then return hit.list end
 	local list = platforms.list(group, ed)
@@ -547,7 +547,7 @@ local function signature(cp, ikey, index)
 	return tostring(m[1]) .. ":" .. tostring(type(m[2]) == "number" and m[2] or "") .. ":" .. tostring(ed.creating)
 		.. ":" .. (c and string.format("%.3f,%.3f,%.3f", c.r, c.g, c.b) or "-") .. ":" .. screen_version
 		.. ":" .. tostring(group ~= nil and index < 0 and terminal_icons_showing(group)) .. ":" .. tostring(owns_row(ikey))
-		.. ":" .. path_text(ed)
+		.. ":" .. path_text(ed) .. ":" .. settings.revision()
 end
 
 local registered = nil
