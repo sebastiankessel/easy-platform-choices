@@ -200,7 +200,7 @@ local function react_module()
 	if found and type(modules) == "table" then
 		for path, module in pairs(modules) do
 			if type(path) == "string" and path:match("gui/main/react%.lua$") and type(module) == "table" then
-				if rawget(module, HUB_FIELD) ~= nil then return module end
+				if module[HUB_FIELD] ~= nil then return module end
 				first = first or module
 			end
 		end
