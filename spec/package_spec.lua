@@ -127,3 +127,21 @@ describe("files", function()
 		assert.are.equal(count, #index.files)
 	end)
 end)
+
+-- Seb's rule: a link to a mod page never ends in "#description" (mod.io adds it when you copy the address from the
+-- description tab). Checks every text file in the mod folder, plus the README and docs.
+describe("mod page links", function()
+	it("never end in #description", function()
+		local paths = { "README.md" }
+		for _i, list in ipairs({ files(), list_files("docs") }) do
+			for _j, path in ipairs(list) do
+				if path:match("%.json$") or path:match("%.lua$") or path:match("%.md$") or path:match("%.txt$") then
+					paths[#paths + 1] = path
+				end
+			end
+		end
+		for _i, path in ipairs(paths) do
+			assert.is_falsy(read_file(path):find("#description", 1, true), path)
+		end
+	end)
+end)
