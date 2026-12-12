@@ -144,4 +144,16 @@ describe("mod page links", function()
 			assert.is_falsy(read_file(path):find("#description", 1, true), path)
 		end
 	end)
+
+	-- Seb's rule: Urban Games' mod page only links a URL with spaces around it, so a link in brackets reads
+	-- "( https://... )", in every language (also the full-width brackets in Chinese).
+	it("have spaces inside brackets in the mod description", function()
+		local text = read_file("src/kesso247_easy_platform_choices/_metadata/modinfo.json")
+		for _i, open in ipairs({ "(", "\239\188\136" }) do
+			assert.is_falsy(text:find(open .. "http", 1, true), "no space after " .. open)
+		end
+		for url in text:gmatch("https?://[^%s\"\\]+") do
+			assert.is_falsy(url:find("[)]") or url:find("\239\188\137", 1, true), url .. ": no space before the bracket")
+		end
+	end)
 end)
