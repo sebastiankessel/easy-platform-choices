@@ -148,7 +148,7 @@ describe("mod page links", function()
 
 	-- Seb's rule (2026-12-12, revision 9): every description is HTML for mod.io (<p>, <ul><li>, <h4>), so plain
 	-- line breaks are gone, every URL sits inside <a href="...">, & < > in text are escaped, and each language links
-	-- Seb's other mod.
+	-- Seb's other mod and SJ Line Manager UI.
 	it("are HTML links in every language of the mod description", function()
 		local info = json.read(MOD .. "/_metadata/modinfo.json")
 		local descriptions = { en = info.description }
@@ -158,6 +158,8 @@ describe("mod page links", function()
 			assert.is_falsy(desc:find("\n", 1, true), lang .. ": no plain line breaks")
 			assert.is_truthy(desc:find('<a href="https://mod.io/g/transportfever3/m/line-manager-stats">Line Manager Stats</a>',
 				1, true), lang .. ": links Line Manager Stats")
+			assert.is_truthy(desc:find('<a href="https://mod.io/g/transportfever3/m/sj-advanced-line-view-10">SJ Line Manager UI</a>',
+				1, true), lang .. ": links SJ Line Manager UI")
 			for amp in desc:gmatch("&[^;]*;?") do
 				assert.is_truthy(amp == "&amp;" or amp == "&lt;" or amp == "&gt;", lang .. ": " .. amp)
 			end
