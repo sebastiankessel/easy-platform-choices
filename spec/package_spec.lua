@@ -54,7 +54,7 @@ describe("modinfo.json", function()
 	end)
 	it("has each language's description in its own place", function()
 		for _i, heading in ipairs({ "Español", "Deutsch", "简体中文" }) do
-			assert.is_falsy(info.description:find("----------\n\n" .. heading, 1, true), heading)
+			assert.is_falsy(info.description:find("----------</p><p>" .. heading, 1, true), heading)
 		end
 		assert.is_falsy(info.description:find("[\228-\233][\128-\191][\128-\191]"), "CJK text in the English description")
 		for lang, loc in pairs(info.localization or {}) do
@@ -62,9 +62,10 @@ describe("modinfo.json", function()
 		end
 	end)
 	-- mod.io joins the languages into one text, so every language's description ends with a divider line.
-	-- A changelog is optional, but once there is one, every language has it, just before the divider: a heading in
-	-- caps, then "vX.Y" lines with "- " bullets, newest first. The newest one is the version in the name.
-	local DIVIDER = "\n\n----------"
+	-- A changelog is optional, but once there is one, every language has it, just before the divider: an <h4>
+	-- heading in caps, then "<p><strong>vX.Y</strong></p>" with a <ul> of bullets, newest first. The newest one is
+	-- the version in the name.
+	local DIVIDER = "<p>----------</p>"
 	local CHANGELOG = { en = "CHANGELOG", es = "REGISTRO DE CAMBIOS", de = "ÄNDERUNGEN", zh_CN = "更新日志" }
 	it("ends every language's description with a divider, after a changelog in every language or in none", function()
 		local version = info.name:match("%((v%d+%.%d+[%.%d]*)%)$")
@@ -80,10 +81,10 @@ describe("modinfo.json", function()
 			assert.are.equal(DIVIDER, text:sub(-#DIVIDER), lang .. ": no divider at the end")
 			local body = text:sub(1, -#DIVIDER - 1)
 			assert.is_falsy(body:find("----------", 1, true), lang .. ": divider inside the description")
-			local changelog = body:match("\n\n" .. CHANGELOG[lang] .. "\n\n(.*)$")
+			local changelog = body:match("<h4>" .. CHANGELOG[lang] .. "</h4>(.*)$")
 			if changelog then
 				table.insert(with, lang)
-				local newest = changelog:match("^(v[%d%.]+)\n%- ")
+				local newest = changelog:match("^<p><strong>(v[%d%.]+)</strong></p><ul><li>")
 				assert.are.equal(version, newest, lang .. ": newest changelog entry")
 			else
 				table.insert(without, lang)
@@ -145,15 +146,32 @@ describe("mod page links", function()
 		end
 	end)
 
-	-- Seb's rule: Urban Games' mod page only links a URL with spaces around it, so a link in brackets reads
-	-- "( https://... )", in every language (also the full-width brackets in Chinese).
-	it("have spaces inside brackets in the mod description", function()
-		local text = read_file("src/kesso247_easy_platform_choices/_metadata/modinfo.json")
-		for _i, open in ipairs({ "(", "\239\188\136" }) do
-			assert.is_falsy(text:find(open .. "http", 1, true), "no space after " .. open)
-		end
-		for url in text:gmatch("https?://[^%s\"\\]+") do
-			assert.is_falsy(url:find("[)]") or url:find("\239\188\137", 1, true), url .. ": no space before the bracket")
+	-- Seb's rule (2026-12-12, revision 9): every description is HTML for mod.io (<p>, <ul><li>, <h4>), so plain
+	-- line breaks are gone, every URL sits inside <a href="...">, & < > in text are escaped, and each language links
+	-- Seb's other mod.
+	it("are HTML links in every language of the mod description", function()
+		local info = json.read(MOD .. "/_metadata/modinfo.json")
+		local descriptions = { en = info.description }
+		for lang, loc in pairs(info.localization or {}) do descriptions[lang] = loc.description end
+		for lang, desc in pairs(descriptions) do
+			assert.is_truthy(desc:find("^<p>"), lang .. ": starts with <p>")
+			assert.is_falsy(desc:find("\n", 1, true), lang .. ": no plain line breaks")
+			assert.is_truthy(desc:find('<a href="https://mod.io/g/transportfever3/m/line-manager-stats">Line Manager Stats</a>',
+				1, true), lang .. ": links Line Manager Stats")
+			for amp in desc:gmatch("&[^;]*;?") do
+				assert.is_truthy(amp == "&amp;" or amp == "&lt;" or amp == "&gt;", lang .. ": " .. amp)
+			end
+			for tag in desc:gmatch("<(/?%a*%d?)") do
+				local name = tag:gsub("^/", "")
+				assert.is_truthy(({ p = 1, ul = 1, li = 1, h4 = 1, a = 1, strong = 1 })[name], lang .. ": <" .. tag)
+			end
+			-- every URL is an href, or the text of the link to itself; never bare or in brackets
+			local stripped = desc:gsub('<a href="https?://[^"]+">', "")
+			for url in stripped:gmatch("https?://[^%s<\"]+") do
+				assert.is_truthy(desc:find('">' .. url .. "</a>", 1, true), lang .. ": bare " .. url)
+			end
+			assert.is_falsy(desc:find("( http", 1, true) or desc:find("\239\188\136 http", 1, true),
+				lang .. ": URL in brackets")
 		end
 	end)
 end)
