@@ -4,8 +4,6 @@ A Transport Fever 3 mod. It adds a button for each platform on the map when you 
 shows the platform number and the direction in which vehicles stop. Use the buttons to select the correct track or
 side of the road.
 
-This mod is a beta version. It was tested only on Mac with Steam.
-
 ## What a click does
 
 - Click a platform to add a stop. If a stop is selected, the new stop goes after it.
