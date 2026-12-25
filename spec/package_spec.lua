@@ -63,8 +63,8 @@ describe("modinfo.json", function()
 	end)
 	-- mod.io joins the languages into one text, so every language's description ends with a divider line.
 	-- A changelog is optional, but once there is one, every language has it, just before the divider: an <h4>
-	-- heading in caps, then "<p><strong>vX.Y</strong></p>" with a <ul> of bullets, newest first. The newest one is
-	-- the version in the name.
+	-- heading in caps, then "<p><strong>vX.Y.Z (type)</strong></p>" with a <ul> of bullets. Only the latest version is
+	-- listed: the one in the name.
 	local DIVIDER = "<p>----------</p>"
 	local CHANGELOG = { en = "CHANGELOG", es = "REGISTRO DE CAMBIOS", de = "ÄNDERUNGEN", zh_CN = "更新日志" }
 	it("ends every language's description with a divider, after a changelog in every language or in none", function()
@@ -84,8 +84,10 @@ describe("modinfo.json", function()
 			local changelog = body:match("<h4>" .. CHANGELOG[lang] .. "</h4>(.*)$")
 			if changelog then
 				table.insert(with, lang)
-				local newest = changelog:match("^<p><strong>(v[%d%.]+)</strong></p><ul><li>")
+				local newest = changelog:match("^<p><strong>(v[%d%.]+) %([^)]+%)</strong></p><ul><li>")
 				assert.are.equal(version, newest, lang .. ": newest changelog entry")
+				local _, entries = changelog:gsub("<strong>v%d", "")
+				assert.are.equal(1, entries, lang .. ": only the latest version is listed")
 			else
 				table.insert(without, lang)
 			end
