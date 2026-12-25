@@ -30,20 +30,29 @@ SHOT = {
     "map-crop": ("Same shot as map.png, cropped to the map with 3 stations", 920 / 520, None),
     "bus-stop": ("One bus stop, zoomed in", 1.6, None),
     "states": ("Train station: used, alternative, free and no-entry platforms", 1.17, None),
-    "alt-before": ("Stop selected, mouse on \"+3 alt\"", 0.8, None),
-    "alt-after": ("Same view after the click", 0.8, None),
-    "undo-before": ("A stop was just removed, mouse on the undo arrow", 0.8, None),
-    "undo-after": ("Same view after the click", 0.8, None),
-    "tooltip": ("Mouse on a button, all four click lines in the tooltip", 2.2, None),
     "size-small": ("Button size: Small", 1.55, None),
     "size-large": ("Button size: Large, same view", 1.55, None),
     "hide": ("Hide unusable platforms: On", 1.55, None),
     "zoomed-out": ("Numbered mini buttons", 2.3, None),
 }
+# cut out of a screenshot: name -> (file, crop, the clicked button to outline or None), both boxes in its pixels
+CUT = {
+    "alt-before": ("station-free", (261, 510, 1446, 864), (1142, 760, 1282, 850)),
+    "alt-after": ("station-alts", (212, 460, 1353, 801), None),
+    "undo-before": ("station-alts", (212, 460, 1663, 893), (1200, 702, 1340, 792)),
+    "undo-after": ("station-free", (261, 510, 1446, 864), None),
+    "tooltip": ("station-free", (261, 284, 2132, 1134), None),
+}
 missing = []
 
 
 def shot(name):
+    if name in CUT:
+        source, box, button = CUT[name]
+        im = Image.open(SHOTS / f"{source}.png").convert("RGB")
+        if button:
+            ImageDraw.Draw(im).rectangle(button, outline=mt.YELLOW, width=7)
+        return im.crop(box)
     what, ratio, crop = SHOT[name]
     path = SHOTS / f"{name}.png"
     if path.exists():
@@ -195,13 +204,13 @@ def build():
               "The button shows the platform number, the direction vehicles stop in, and if it is for passengers or cargo.",
               "Click the platforms in the order of the stops."], [("map", None)], 1),
         grid("Add all the platforms at once",
-             ["Select a stop and click \"+3 alt\". The other platforms become alternatives.",
-              "It adds only platforms in the same direction. Where the line turns around, it adds both.",
-              "A setting always adds both directions."], [("alt-before", "Before"), ("alt-after", "After")], 2),
+             ["Select a stop and click \"+5 alt\". The other platforms become alternatives.",
+              "Where the line turns around, it adds both directions. At other stops, it adds only platforms in the same direction.",
+              "A setting always adds both directions."], [("alt-before", "Before"), ("alt-after", "After")], 1),
         grid("Undo a click",
              ["Clicked the wrong platform? Click the arrow.",
               "It takes back your last 10 clicks on the line, one at a time."],
-             [("undo-before", "Before"), ("undo-after", "After")], 2),
+             [("undo-before", "Before"), ("undo-after", "After")], 1),
         grid("See what each click does",
              ["Hover over a button.",
               "The tooltip shows what Click, Shift + click, Ctrl + click and Ctrl + Shift + click do."],

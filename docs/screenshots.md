@@ -27,11 +27,10 @@ change while the game runs.
 
 | File | What to show |
 |---|---|
+| `station-free` (done) | A truck station, its stop selected, "+5 alt", mouse on a platform. Used in images 3, 4 and 5. |
+| `station-alts` (done) | The same after "+5 alt", mouse on the undo arrow. Used in images 3 and 4. |
 | `map` | A bus line with 4 stops, Line Manager open, 3 or more stations in view. `map-crop` is cut from it. |
 | `bus-stop` | One bus stop of that line, zoomed in, both platforms. |
 | `states` | A train station with a platform the line uses, an alternative, a free one and a no-entry one. |
-| `alt-before`, `alt-after` | A station with 4 or more platforms in the middle of a line, its stop selected. Mouse on "+n alt" with the tooltip open, then the same view after the click. |
-| `undo-before`, `undo-after` | Click a stop's platform again to remove the stop. Mouse on the undo arrow, then the same view after the click. |
-| `tooltip` | A stop selected, mouse on another platform of the same station: four lines in the tooltip. |
 | `size-small`, `size-large` | One view of a station, Button size on Small, then Large. |
 | `hide` | The view of `states`, Hide unusable platforms on. |
