@@ -16,6 +16,8 @@
 local P = "kesso247_easy_platform_choices::/easy_platform_choices/gui/"
 local actions = require(P .. "actions.lua")
 local editor = require(P .. "editor.lua")
+local history = require(P .. "history.lua")
+local line = require(P .. "line.lua")
 local log = require(P .. "log.lua")
 local look = require(P .. "look.lua")
 local platforms = require(P .. "platforms.lua")
@@ -28,7 +30,18 @@ local ARROW = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_ar
 local NO_ENTRY = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_no_entry.tga"
 local NO_ENTRY_COLOR = { 1, 0.45, 0.4, 1 }
 local CARET = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_caret.tga" -- under a collapsed pill
+-- white images, colored by the style (tools/make_icons.py)
+local CHECK = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_check.tga"
+local PASSENGER = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_passenger.tga"
+local CARGO = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_cargo.tga"
+local UNDO = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_undo.tga"
 local PER_ROW = 6
+
+-- the "Button size" setting: how much larger than normal a button is (buttons.css.lua has the same factors)
+buttons.SCALE = { small = 0.8, normal = 1, large = 1.3 }
+-- normal keeps the game's own title size, which follows the player's font size; the others have a fixed size
+buttons.NUMBER_CLASS = { small = "epc-num, epc-num-small", normal = "epc-num, font-scale-title-4",
+	large = "epc-num, epc-num-large" }
 
 function buttons.row_layout(count)
 	if count <= 0 then return { rows = 0, per_row = 0 } end
@@ -36,7 +49,7 @@ function buttons.row_layout(count)
 	return { rows = rows, per_row = math.ceil(count / rows) }
 end
 
--- Far out, each station's row collapses to a pill (Task 8). Camera distance in metres, read on the main thread
+-- Far out, each station's row collapses to a pill (Task 8). Camera distance in meters, read on the main thread
 -- (api.gui.camera.getCameraData().z, probe 6); a band between the two values keeps it from flickering. Starting
 -- values, tuned in game: the debug log prints the distance at each switch.
 buttons.COLLAPSE_AT = 1000 -- Task 8 R1: 1500 was too late (switches logged at 1525-1585 m)
@@ -76,14 +89,16 @@ local function by_top(u, v)
 end
 
 --- entries: the terminal icons on screen, { ikey (the icon), key (its platform), flat, group, x, y, kind ("icon"
--- or "street"), ix, iy (the icon box, also for "street"; default x, y), solo (harbours and airports: never share
+-- or "street"), ix, iy (the icon box, also for "street"; default x, y), solo (harbors and airports: never share
 -- a row) }. prev: the last result, or nil.
 -- Returns { host_of = { ikey -> the ikey that draws its row }, rows = { host ikey -> platform keys by number } }.
 -- Icons of one station group form a cluster when a chain of close pairs links them (icons of different kinds,
 -- a bus stop beside a train platform, are compared by their icon boxes), or when their rows would overlap. A
 -- cluster's row is drawn by the icon that drew it before, else by a top icon near its middle, so it sits above
 -- the cluster. It has one button per platform, in platform order, so a platform with several icons in it gets one button.
-function buttons.plan(entries, prev)
+-- scale: the buttons' size (buttons.SCALE), 1 when nil.
+function buttons.plan(entries, prev, scale)
+	scale = scale or 1
 	prev = prev or {}
 	local prev_host = prev.host_of or {}
 	local list = {}
@@ -111,7 +126,7 @@ function buttons.plan(entries, prev)
 				local near = same and buttons.NEAR[a.kind] or buttons.NEAR.icon
 				local ax, ay, bx, by = a.x, a.y, b.x, b.y
 				if not same then ax, ay, bx, by = a.ix, a.iy, b.ix, b.iy end
-				local f = shared(a, b) and buttons.STAY or 1
+				local f = (shared(a, b) and buttons.STAY or 1) * scale
 				if math.abs(ax - bx) < near[1] * f and math.abs(ay - by) < near[2] * f then
 					parent[root(j)] = root(i)
 				end
@@ -162,10 +177,10 @@ function buttons.plan(entries, prev)
 				end
 			end
 			local layout = buttons.row_layout(n)
-			local half = layout.per_row * buttons.BUTTON_W / 2
+			local half = layout.per_row * buttons.BUTTON_W * scale / 2
 			local bottom = host.iy - buttons.ICON_H
 			c.host, c.keys = host, seen_key
-			c.box = { host.ix - half, bottom - layout.rows * buttons.ROW_H, host.ix + half, bottom }
+			c.box = { host.ix - half, bottom - layout.rows * buttons.ROW_H * scale, host.ix + half, bottom }
 		end
 	end
 	-- join clusters of one station whose rows would overlap, until none do
@@ -182,7 +197,7 @@ function buttons.plan(entries, prev)
 						for _, v in ipairs(b.members) do if shared(u, v) then was = true break end end
 						if was then break end
 					end
-					local gap = was and buttons.ROW_STAY or buttons.ROW_GAP
+					local gap = (was and buttons.ROW_STAY or buttons.ROW_GAP) * scale
 					local A, B = a.box, b.box
 					if A[1] < B[3] + gap and B[1] < A[3] + gap and A[2] < B[4] + gap and B[2] < A[4] + gap then
 						parent[root(b.idx[1])] = root(a.idx[1])
@@ -257,7 +272,7 @@ end
 
 local function key_of(p) return tostring(p.group) .. ":" .. tostring(p.flat) end
 
-local function road_less(p) -- harbours and airports keep their buttons centred
+local function road_less(p) -- harbors and airports keep their buttons centered
 	local c = p.carriers or {}
 	local E = api.type.enum.Carrier
 	return c[E.WATER] or c[E.AIR] or false
@@ -352,7 +367,7 @@ local function update_screen()
 			end
 		end
 	end
-	-- where each mounted terminal icon is on screen now (bottom centre of the game's icon). A selected stop's icon
+	-- where each mounted terminal icon is on screen now (bottom center of the game's icon). A selected stop's icon
 	-- gets the game's name label, which widens its box (Task 9): a platform with a stopping point on the street
 	-- uses that point instead; trains have none and keep the icon box.
 	local entries = {}
@@ -378,7 +393,7 @@ local function update_screen()
 			end
 		end
 	end
-	local plan = buttons.plan(entries, plan_now)
+	local plan = buttons.plan(entries, plan_now, buttons.SCALE[settings.size()])
 	local before, after = buttons.plan_text(plan_now), buttons.plan_text(plan)
 	plan_now = plan
 	if before ~= after then
@@ -433,6 +448,7 @@ local function after_click()
 			drop = nil
 		end
 	end
+	history.tick(drop ~= nil)
 	-- debug log: a line change that no click of ours made in the last second (the game's own clicks, other mods)
 	if watch then
 		watch.quiet = watch.quiet + 1
@@ -447,6 +463,13 @@ local function after_click()
 			end
 		end
 	end
+end
+
+-- remembers the line as it is before a click of ours, for the undo button (p: the platform clicked)
+local function remember(ed, p)
+	if ed.line == nil or not settings.undo() then return end
+	local ok, err = pcall(history.push, ed.line, { group = p.group, flat = p.flat, selected = ed.selected })
+	if not ok then log.once("undo not available: " .. tostring(err)) end
 end
 
 local function click(cp, p)
@@ -480,6 +503,7 @@ local function click(cp, p)
 		if key then cp.addFeedback(look.fill(_(key), { stop = a.stop, name = name_of(a.group) }), "Error", nil, 1) end
 		return
 	end
+	remember(ed, p)
 	actions.apply(cp, ed, p, a)
 	if a.drop_alt then
 		-- the stop's platform until now stays as an alternative (user, 2026-12-01)
@@ -487,6 +511,41 @@ local function click(cp, p)
 		drop = { cp = cp, stop = a.stop, p = p, old = { station = s.station, terminal = s.terminal }, frames = 90 }
 	end
 	if debug then settle = { cp = cp, frames = 20 } end
+end
+
+-- the "+n alt" button: adds the station's platforms (actions.alternatives, read afresh) to the selected stop
+local function click_alternatives(cp, group)
+	pcall(function() cp.addStopHoveredStationRef:set(nil) end)
+	local ed = editor.snapshot(cp)
+	local r = actions.alternatives(ed, platforms.list(group, ed), settings.alternatives())
+	if r == nil or ed.line == nil then return end
+	if r.reason then
+		cp.addFeedback(look.fill(_("epc_err_" .. r.reason), { number = r.main.flat }), "Error", nil, 1)
+		return
+	end
+	remember(ed, r.main)
+	line.add_alternatives(ed.line, r.stop, r.add)
+	if settings.debug() then
+		log.say("click: " .. #r.add .. " alternatives for stop " .. r.stop .. ", before " .. path_text(ed))
+		settle = { cp = cp, frames = 20 }
+	end
+end
+
+-- the undo button: the line as it was before the last click of ours, and that stop selected again
+local function click_undo(cp)
+	pcall(function() cp.addStopHoveredStationRef:set(nil) end)
+	local ed = editor.snapshot(cp)
+	local entry, reason = history.undo(ed.line)
+	if settings.debug() then
+		log.say("click: undo -> " .. (entry and "done" or tostring(reason)) .. ", before " .. path_text(ed))
+		settle = { cp = cp, frames = 20 }
+	end
+	if entry then
+		drop = nil
+		cp.switchMode({ "SEGMENT", entry.at.selected })
+	elseif reason == "changed" then
+		cp.addFeedback(_("epc_err_undo_changed"), "Error", nil, 1)
+	end
 end
 
 local function safely(name, fn, ...)
@@ -548,7 +607,7 @@ local function signature(cp, ikey, index)
 	return tostring(m[1]) .. ":" .. tostring(type(m[2]) == "number" and m[2] or ed.moving or "") .. ":" .. tostring(ed.creating)
 		.. ":" .. (c and string.format("%.3f,%.3f,%.3f", c.r, c.g, c.b) or "-") .. ":" .. screen_version
 		.. ":" .. tostring(group ~= nil and index < 0 and terminal_icons_showing(group)) .. ":" .. tostring(owns_row(ikey))
-		.. ":" .. path_text(ed) .. ":" .. settings.revision()
+		.. ":" .. path_text(ed) .. ":" .. settings.revision() .. ":" .. history.version()
 end
 
 local registered = nil
@@ -581,30 +640,44 @@ local function register()
 		-- after the hook, everything guarded: an error here must not drop the game's UI (final review, Important 1)
 		local ok, node = pcall(function()
 		local fg = style{ color = b.text }
+		local size = params.size or "normal"
+		local function icon(class, path, color)
+			return builtin.ImageView{ meta = { class = class .. size, styleSheet = color and style{ color = color } or fg },
+				path = path, scaling = builtin.type.ImageViewScaling.AutoFit }
+		end
 		-- line 1: number, "alt", no-entry sign, arrow; line 2 (rail): the platform length, small. Narrow, so
-		-- neighbouring platforms' buttons overlap less (run 3)
-		local top = { builtin.TextView{ meta = { class = "epc-num, font-scale-title-4", styleSheet = fg },
-			text = tostring(p.flat) } }
+		-- neighboring platforms' buttons overlap less (run 3)
+		local top = {}
+		if b.symbol == "check" then top[1] = icon("epc-lead-", CHECK) end -- color-blind mode: this stop's platform
+		top[#top + 1] = builtin.TextView{ meta = { class = buttons.NUMBER_CLASS[size], styleSheet = fg },
+			text = tostring(p.flat) }
 		if b.mark == "alt" then
 			top[#top + 1] = builtin.TextView{ meta = { class = "epc-mark", styleSheet = fg }, text = "alt" }
 		end
 		if b.dim then
-			top[#top + 1] = builtin.ImageView{ meta = { class = "epc-arrow", styleSheet = style{ color = NO_ENTRY_COLOR } },
-				path = NO_ENTRY, scaling = builtin.type.ImageViewScaling.AutoFit }
+			top[#top + 1] = icon("epc-arrow-", NO_ENTRY, NO_ENTRY_COLOR)
 		end
 		if params.rotation then
-			top[#top + 1] = builtin.ImageView{ meta = { class = "epc-arrow", styleSheet = fg }, path = ARROW,
+			top[#top + 1] = builtin.ImageView{ meta = { class = "epc-arrow-" .. size, styleSheet = fg }, path = ARROW,
 				rotation = params.rotation, scaling = builtin.type.ImageViewScaling.AutoFit }
 		end
 		local lines = { builtin.BoxLayout{ meta = { class = "epc-line" }, orientation = builtin.type.Orientation.Horizontal,
 			children = top } }
+		-- line 2: what the platform handles, and its length
+		local second = {}
+		if params.goods and params.goods.passengers then second[1] = icon("epc-goods-", PASSENGER) end
+		if params.goods and params.goods.cargo then second[#second + 1] = icon("epc-goods-", CARGO) end
 		if p.length and p.length > 0 then
-			lines[#lines + 1] = builtin.TextView{ meta = { class = "epc-len", styleSheet = fg },
+			second[#second + 1] = builtin.TextView{ meta = { class = "epc-len-" .. size, styleSheet = fg },
 				text = string.format("%dm", math.floor(p.length + 0.5)) }
 		end
+		if #second > 0 then
+			lines[#lines + 1] = builtin.BoxLayout{ meta = { class = "epc-line" },
+				orientation = builtin.type.Orientation.Horizontal, children = second }
+		end
 		local inner = builtin.BoxLayout{ children = lines }
-		-- an alternative: dark fill with a one-pixel border in the line colour (borderImage, as the game draws its
-		-- own stop numbers); every button gets an explicit border colour, transparent when it has none (probe A12)
+		-- an alternative: dark fill with a one-pixel border in the line color (borderImage, as the game draws its
+		-- own stop numbers); every button gets an explicit border color, transparent when it has none (probe A12)
 		local bstyle = style{ backgroundColor1 = b.fill, borderColor = b.ring or { 0, 0, 0, 0 } }
 		local tip = {}
 		for i, line in ipairs(b.tooltip or { { text = b.tooltip_key } }) do
@@ -617,7 +690,7 @@ local function register()
 		end
 		local children = {
 			hud(builtin.Button{
-				meta = { tooltip = table.concat(tip, "\n"), class = b.ring and "epc-btn, epc-ring" or "epc-btn",
+				meta = { tooltip = table.concat(tip, "\n"), class = "epc-btn, epc-btn-" .. size .. (b.ring and ", epc-ring" or ""),
 					styleSheet = bstyle },
 				content = inner,
 				onClick = function() safely("click", click, cp, p) end,
@@ -627,6 +700,41 @@ local function register()
 		end)
 		if ok then return node end
 		log.once("platform button failed: " .. tostring(node))
+		return builtin.BoxLayout{}
+	end)
+
+	-- a button at the end of a row that isn't a platform: "+3 alt" (params.text) or undo (params.image). onClick(cp) runs
+	-- on the main thread.
+	local Extra = react.RegisterRecipe("EpcRowButton", function(params)
+		local group, cp = params.group, params.cp
+		react.onMouseEvent(function(evt)
+			safely("hover", function()
+				local o = opened[group] -- keeps a pill's row open, as a platform button does
+				if o and evt.type == api.gui.mouse.Event.Type.Entered then
+					o.hovering = true
+				elseif o and evt.type == api.gui.mouse.Event.Type.Exited then
+					o.hovering, o.left = false, frame
+				end
+			end)
+			return false
+		end)
+		local ok, node = pcall(function()
+			local size = params.size or "normal"
+			local fg = style{ color = { 1, 1, 1, 1 } }
+			local content = params.image and builtin.ImageView{ meta = { class = "epc-only-" .. size, styleSheet = fg },
+				path = params.image, scaling = builtin.type.ImageViewScaling.AutoFit }
+				or builtin.TextView{ meta = { class = "epc-extra-" .. size, styleSheet = fg }, text = params.text }
+			return builtin.BoxLayout{ children = {
+				builtin.HudIconChildConfig{ selectorSupport = false, overrideSelectionDetails = true, item = builtin.Button{
+					meta = { tooltip = params.tooltip, class = "epc-btn, epc-btn-" .. size,
+						styleSheet = style{ backgroundColor1 = { 0.14, 0.19, 0.26, 0.94 }, borderColor = { 0, 0, 0, 0 } } },
+					content = builtin.BoxLayout{ meta = { class = "epc-line" }, children = { content } },
+					onClick = function() safely(params.name .. " click", params.onClick, cp) end,
+				} },
+			} }
+		end)
+		if ok then return node end
+		log.once("row button failed: " .. tostring(node))
 		return builtin.BoxLayout{}
 	end)
 
@@ -645,12 +753,13 @@ local function register()
 		local ok, node = pcall(function()
 		-- numbered mini buttons in the full buttons' looks, a caret under them: a folded row that opens (R4)
 		local minis = {}
+		local size = params.size or "normal"
 		for i, t in ipairs(pl.tiles) do
 			minis[i] = builtin.Component{
-				meta = { class = t.ring and "epc-mini, epc-mini-ring" or "epc-mini",
+				meta = { class = "epc-mini, epc-mini-" .. size .. (t.ring and ", epc-mini-ring" or ""),
 					styleSheet = style{ backgroundColor1 = t.fill, borderColor = t.ring or { 0, 0, 0, 0 } } },
 				layout = builtin.BoxLayout{ children = {
-					builtin.TextView{ meta = { class = "epc-mini-num", styleSheet = style{ color = t.text } }, text = tostring(t.number) },
+					builtin.TextView{ meta = { class = "epc-mini-num-" .. size, styleSheet = style{ color = t.text } }, text = tostring(t.number) },
 				} },
 			}
 		end
@@ -695,15 +804,21 @@ local function register()
 		icon_group[ikey] = group
 		if not terminal_icon and (terminal_icons_showing(group) or not owns_row(ikey)) then return nil end
 		local list = list_of(group, ed, path_text(ed) .. "|" .. tostring(ed.line))
-		local mods = settings.modifiers()
+		local mods, size, symbols = settings.modifiers(), settings.size(), settings.symbols()
+		-- the undo button sits in the row of the platform last clicked
+		local undo = m[1] == "SEGMENT" and settings.undo() and history.top(ed.line) or nil
+		if undo and undo.at.group ~= group then undo = nil end
+		local shown = look.visible(ed, list, settings.hide_unusable(), undo and undo.at.flat)
+		if #shown == 0 and not terminal_icon then return nil end
 		-- a station with one platform keeps its button (user, Task 8)
-		if not terminal_icon and zoomed_out and not opened[group] and #list > 1 then
-			local pl = look.pill(ed, list)
-			return { above = false, node = Pill{ meta = { localKey = "pill:" .. group .. ":" .. pl.key }, group = group, pill = pl } }
+		if not terminal_icon and zoomed_out and not opened[group] and #shown > 1 then
+			local pl = look.pill(ed, shown, symbols)
+			return { above = false, node = Pill{ meta = { localKey = "pill:" .. group .. ":" .. size .. ":" .. pl.key },
+				group = group, pill = pl, size = size } }
 		end
 		-- which platforms' buttons this icon draws: far out, all of the group's; zoomed in, its cluster's row
 		-- (buttons.plan), or none when another icon of its cluster draws it
-		local drawn = list
+		local drawn = shown
 		if terminal_icon then
 			local own = nil
 			for _, p in ipairs(list) do
@@ -720,27 +835,50 @@ local function register()
 			if row == nil and plan_now.host_of[ikey] == nil then row = { own } end
 			if row == nil then return nil end
 			local by_key = {}
-			for _, p in ipairs(list) do by_key[key_of(p)] = p end
+			for _, p in ipairs(shown) do by_key[key_of(p)] = p end
 			drawn = {}
 			for _, k in ipairs(row) do drawn[#drawn + 1] = by_key[k] end
 		end
-		local nodes = {}
+		local nodes, drawn_flat = {}, {}
+		local goods_on = settings.goods()
 		for _, p in ipairs(drawn) do
-			local b = look.button(ed, p, mods)
+			drawn_flat[p.flat] = true
+			local b = look.button(ed, p, mods, symbols)
 			local rotation = nil
 			if p.arrow == "one_way" then
 				seen[key_of(p)] = p
 				rotation = angle[key_of(p)]
 			end
-			nodes[#nodes + 1] = Button{ meta = { localKey = key_of(p) .. ":" .. b.key },
-				cp = cp, p = p, b = b, rotation = rotation }
+			nodes[#nodes + 1] = Button{ meta = { localKey = key_of(p) .. ":" .. size .. ":" .. tostring(goods_on) .. ":" .. b.key },
+				cp = cp, p = p, b = b, rotation = rotation, size = size, goods = goods_on and p.goods or nil }
 		end
 		if #nodes == 0 then return nil end
 		local layout = buttons.row_layout(#nodes)
+		-- after the platforms: add the others as alternatives (beside the selected stop's platform), and undo
+		local extras = {}
+		local alt = actions.alternatives(ed, list, settings.alternatives())
+		if alt and ed.line and m[1] == "SEGMENT" and drawn_flat[alt.main.flat] then
+			local numbers = {}
+			for i, p in ipairs(alt.add) do numbers[i] = tostring(p.flat) end
+			local names = table.concat(numbers, ", ")
+			extras[#extras + 1] = Extra{ meta = { localKey = "alt:" .. group .. ":" .. size .. ":" .. alt.stop .. ":" .. names },
+				name = "alternatives", group = group, cp = cp, size = size,
+				text = alt.reason and "+ alt" or ("+" .. #alt.add .. " alt"),
+				tooltip = alt.reason and look.fill(_("epc_err_" .. alt.reason), { number = alt.main.flat })
+					or look.fill(_("epc_tip_all"), { stop = alt.stop, list = names }),
+				onClick = function(c) click_alternatives(c, group) end }
+		end
+		if undo and drawn_flat[undo.at.flat] then
+			extras[#extras + 1] = Extra{ meta = { localKey = "undo:" .. group .. ":" .. size }, name = "undo", group = group,
+				cp = cp, size = size, image = UNDO, tooltip = _("epc_tip_undo"), onClick = click_undo }
+		end
 		local rows, current = {}, {}
 		for i, n in ipairs(nodes) do
 			current[#current + 1] = n
-			if #current == layout.per_row or i == #nodes then
+			if i == #nodes then
+				for _, extra in ipairs(extras) do current[#current + 1] = extra end
+			end
+			if #current >= layout.per_row or i == #nodes then
 				rows[#rows + 1] = builtin.BoxLayout{ orientation = builtin.type.Orientation.Horizontal, children = current }
 				current = {}
 			end
@@ -772,7 +910,7 @@ function buttons.master(draw_previous)
 		end, 0.25)
 		renders = renders + 1
 		-- the game's icon, in a component whose ref gives its screen position
-		-- (centred, epc-stack: a row wider than the icon no longer pushes the icon sideways, which moved the measured
+		-- (centered, epc-stack: a row wider than the icon no longer pushes the icon sideways, which moved the measured
 		-- position and so the layout, v1.1)
 		local previous = builtin.Component(react.ref(icon_ref), { meta = { class = "epc-stack" },
 			layout = builtin.BoxLayout{ children = { draw_previous(hip, cp) } } })

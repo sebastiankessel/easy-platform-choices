@@ -43,13 +43,13 @@ describe("settings", function()
 
 	it("has Ctrl and Shift on and the debug log off by default, also when the params can't be read", function()
 		mock.mod_params(false)
-		assert.are.same({ ctrl = true, shift = true }, settings.modifiers())
+		assert.are.same({ ctrl = true, shift = true, before = true }, settings.modifiers())
 		assert.is_false(settings.debug())
 	end)
 
 	it("reads the player's choices (1-based option index)", function()
 		mock.mod_params({ kesso247_easy_platform_choices = { epc_ctrl = 2, epc_shift = 1, epc_debug = 2 } })
-		assert.are.same({ ctrl = false, shift = true }, settings.modifiers())
+		assert.are.same({ ctrl = false, shift = true, before = true }, settings.modifiers())
 		assert.is_true(settings.debug())
 	end)
 

@@ -1,6 +1,6 @@
 -- look.button: how a platform button looks (spec: three looks, user's choice "C", 2026-12-01).
 
-local GREY = { 0.31, 0.35, 0.39, 0.94 }
+local GRAY = { 0.31, 0.35, 0.39, 0.94 }
 local PLATE = { 0.14, 0.19, 0.26, 1 }
 local WHITE = { 1, 1, 1, 1 }
 local DARK = { 0.08, 0.08, 0.08, 1 }
@@ -39,10 +39,10 @@ describe("look.button", function()
 		look = load_mod("look")
 	end)
 
-	it("an unused platform is neutral grey with white text", function()
+	it("an unused platform is neutral gray with white text", function()
 		local b = look.button(editor(), platform(10, 1, 3, 3))
 		assert.are.equal("free", b.state)
-		assert.are.same(GREY, b.fill)
+		assert.are.same(GRAY, b.fill)
 		assert.are.same(WHITE, b.text)
 		assert.is_nil(b.ring)
 		assert.is_nil(b.mark)
@@ -50,7 +50,7 @@ describe("look.button", function()
 		assert.is_nil(b.select_stop)
 	end)
 
-	it("a stop's platform is filled with the line colour", function()
+	it("a stop's platform is filled with the line color", function()
 		local b = look.button(editor(), platform(20, 1, 1, 1))
 		assert.are.equal("main", b.state)
 		assert.are.same({ 0.8, 0.1, 0.1, 1 }, b.fill)
@@ -73,7 +73,7 @@ describe("look.button", function()
 		assert.are.equal(1, b.select_stop)
 	end)
 
-	it("an alternative is a dark plate with a ring in the line colour and 'alt'", function()
+	it("an alternative is a dark plate with a ring in the line color and 'alt'", function()
 		local b = look.button(editor(), platform(10, 1, 2, 2))
 		assert.are.equal("alt", b.state)
 		assert.are.same(PLATE, b.fill)
@@ -99,12 +99,12 @@ describe("look.button", function()
 		assert.are.same(a, b)
 	end)
 
-	it("uses dark text on a light line colour", function()
+	it("uses dark text on a light line color", function()
 		local b = look.button(editor({ color = { r = 0.9, g = 0.9, b = 0.3 } }), platform(20, 1, 1, 1))
 		assert.are.same(DARK, b.text)
 	end)
 
-	it("on a dark line colour, outlines an alternative in a lighter shade of it (R10)", function()
+	it("on a dark line color, outlines an alternative in a lighter shade of it (R10)", function()
 		local dark = { r = 0.05, g = 0.05, b = 0.05 }
 		local light = { 0.05 + 0.95 * 0.8, 0.05 + 0.95 * 0.8, 0.05 + 0.95 * 0.8, 1 }
 		local alt = look.button(editor({ color = dark }), platform(10, 1, 2, 2))
@@ -116,7 +116,7 @@ describe("look.button", function()
 		assert.is_nil(main.ring) -- a dark fill on the dark map is fine (user)
 		assert.are.equal("main", main.state)
 		assert.is_nil(main.mark)
-		assert.is_nil(look.button(editor(), platform(20, 1, 1, 1)).ring) -- a bright line colour needs none
+		assert.is_nil(look.button(editor(), platform(20, 1, 1, 1)).ring) -- a bright line color needs none
 	end)
 
 	it("uses teal for a line not saved yet", function()
@@ -148,7 +148,7 @@ describe("look.button", function()
 		assert.is_true(math.abs(free.fill[4] - 0.94 * 0.6) < 1e-9)
 	end)
 
-	it("an unusable free platform keeps the grey look and says why", function()
+	it("an unusable free platform keeps the gray look and says why", function()
 		local b = look.button(editor(), platform(10, 1, 3, 3, { usable = false, reason = "cargo" }))
 		assert.are.equal("free", b.state)
 		assert.is_false(b.usable)
@@ -165,7 +165,7 @@ describe("look.button", function()
 	end)
 
 	it("lists what a click, a Shift+click and a Ctrl+click do, one line each (user, 2026-12-01)", function()
-		local b = look.button(editor({ selected = 4 }), platform(10, 1, 3, 3), { ctrl = true, shift = true })
+		local b = look.button(editor({ selected = 4 }), platform(10, 1, 3, 3), { ctrl = true, shift = true, before = false })
 		assert.are.same({
 			{ label = "epc_tip_click", text = "epc_tip_insert" },
 			{ label = "epc_tip_shift", text = "epc_tip_shift_move" },
@@ -178,9 +178,10 @@ describe("look.button", function()
 	end)
 
 	it("leaves out switched-off modifiers, and Shift when no stop is selected", function()
-		local b = look.button(editor({ selected = 4 }), platform(10, 1, 3, 3), { ctrl = false, shift = false })
+		local b = look.button(editor({ selected = 4 }), platform(10, 1, 3, 3),
+			{ ctrl = false, shift = false, before = false })
 		assert.are.equal(1, #b.tooltip)
-		local none = look.button(editor(), platform(10, 1, 3, 3), {})
+		local none = look.button(editor(), platform(10, 1, 3, 3), { before = false })
 		assert.are.equal("epc_tip_click", none.tooltip[1].label)
 		assert.are.equal("epc_tip_ctrl", none.tooltip[2].label)
 		assert.are.equal(2, #none.tooltip)
@@ -189,6 +190,42 @@ describe("look.button", function()
 	it("only says what a click does while the game moves a stop: the modifiers change nothing", function()
 		local b = look.button(editor({ mode = "MOVE_STOP", moving = 1 }), platform(30, 1, 1, 1), {})
 		assert.are.same({ { label = "epc_tip_click", text = "epc_tip_shift_move" } }, b.tooltip)
+	end)
+
+	it("says before which stop a Ctrl+Shift+click adds one", function()
+		local b = look.button(editor({ selected = 4 }), platform(30, 1, 1, 1), {})
+		assert.are.same({ label = "epc_tip_ctrl_shift", text = "epc_tip_before", stop = 4 }, b.tooltip[#b.tooltip])
+	end)
+
+	it("in color-blind mode marks a stop's platform with a check and outlines alternatives in white", function()
+		local main = look.button(editor(), platform(20, 1, 1, 1), {}, true)
+		assert.are.equal("check", main.symbol)
+		local alt = look.button(editor(), platform(10, 1, 2, 2), {}, true)
+		assert.is_nil(alt.symbol)
+		assert.are.same(WHITE, alt.ring)
+		local free = look.button(editor(), platform(30, 1, 1, 1), {}, true)
+		assert.is_nil(free.symbol)
+		local plain = look.button(editor(), platform(20, 1, 1, 1), {})
+		assert.is_nil(plain.symbol)
+		assert.is_true(main.key ~= plain.key)
+		local pill = look.pill(editor(), { platform(20, 1, 1, 1), platform(20, 1, 2, 2) }, true)
+		assert.are.same(WHITE, pill.tiles[1].fill)
+		assert.are.same(DARK, pill.tiles[1].text)
+		assert.are.same(GRAY, pill.tiles[2].fill)
+	end)
+
+	it("hides unusable platforms only when asked, never one the line uses or the undo button's", function()
+		local bad = { usable = false, reason = "cargo" }
+		local list = { platform(10, 1, 1, 1, bad), platform(10, 1, 2, 2, bad), platform(10, 1, 3, 3, bad),
+			platform(10, 1, 4, 4, bad), platform(10, 1, 5, 5) }
+		local function flats(l)
+			local out = {}
+			for i, p in ipairs(l) do out[i] = p.flat end
+			return out
+		end
+		assert.are.same({ 1, 2, 3, 4, 5 }, flats(look.visible(editor(), list, false)))
+		assert.are.same({ 1, 2, 5 }, flats(look.visible(editor(), list, true)))
+		assert.are.same({ 1, 2, 4, 5 }, flats(look.visible(editor(), list, true, 4)))
 	end)
 
 	it("names the stop a click removes", function()
@@ -235,7 +272,7 @@ describe("look.pill", function()
 		assert.is_nil(p.tiles[1].ring)
 		assert.are.same(PLATE, p.tiles[2].fill) -- an alternative of stop 1
 		assert.are.same({ 0.8, 0.1, 0.1, 1 }, p.tiles[2].ring)
-		assert.are.same(GREY, p.tiles[3].fill) -- unused
+		assert.are.same(GRAY, p.tiles[3].fill) -- unused
 		assert.is_true(p.tiles[4].dim) -- the line can't use it
 		assert.is_nil(p.more)
 	end)

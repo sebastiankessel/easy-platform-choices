@@ -25,10 +25,39 @@
 - Hover: the tooltip has a line each for Click, Shift+click and Ctrl+click.
 - Train station zoomed in: buttons don't cover each other at any camera angle; lengths under the numbers; a track
   too short or a cargo-only platform shows a no-entry sign.
-- A dark line colour: the alternative's outline stands out.
+- A dark line color: the alternative's outline stands out.
 - Zoom out over a city: beyond 1000 m each station with two or more platforms folds into numbered mini buttons
   with a caret; hover one to open its row, move away and it folds back. One-platform stations keep their button.
-- The game's own behaviour is untouched: Scramjet's plate, a normal station click, the stop-move mode.
+- The game's own behavior is untouched: Scramjet's plate, a normal station click, the stop-move mode.
+
+## v1.3 checks
+
+Passed in the game, reported by Seb on 2026-12-24 (v1.3.0, revision 16; tested from the shorter list on PR 23).
+
+- **Insert before**: Ctrl + Shift + click with stop 2 selected puts the new stop at 2. With no stop selected, it is the
+  new stop 1.
+- **"+n alt"**: select a stop in the middle of a line at a station with several platforms. The tooltip lists the
+  platforms; the arrows on them point the same way as on the stop's own. Click: all become alternatives at once. At an
+  end of an out-and-back line it offers both directions. Set "All platforms button" to All platforms: both directions
+  everywhere. Set "Two-way tracks" to Off: a train stop says that the direction is not known.
+- **Undo**: remove a stop, wait half a second, click the arrow: the stop is back with its alternatives, cargo and
+  waiting time, and selected. Do it after add, move, alternative and "+n alt" too, and several times in a row.
+  Change the line in the game's window after a click: the arrow goes away.
+- **Icons**: passenger, cargo and mixed platforms show the right ones; train platforms keep their length beside them.
+- **Hide unusable platforms**: no-entry platforms go, in rows and zoomed out; one the line already uses stays.
+- **Button size**: small, normal, large, zoomed in and out; rows don't cover each other.
+- **Color-blind mode**: check mark on a stop's platform, white outline on alternatives, white number tile zoomed out.
+- Each setting also switches in the Mod Settings window, at once. (Replaced by the mod's own window, below.)
+
+## Settings window checks (not tested in the game yet)
+
+- **Icon**: a "1" with an arrow in the mod buttons at the top of the screen, sharp, same size as the ones next to it.
+- **Window**: the icon opens it and closes it again; X, Esc and right-click close it, and the icon opens it after that.
+  All 11 settings fit, with their values lined up. The mouse on a setting shows what it does.
+- **Switching**: button size, hide unusable and color-blind mode change the buttons on the map at once.
+- **Saving**: switch two settings, save, load: both stay. Debug log is back to its starting value.
+- **Earlier choices**: a save with settings changed in the Mod Settings window keeps them.
+- **Mod Settings**: with that mod on, it has no Easy Platform Choices page.
 
 ## Task 7 findings (2026-12-01, build 40444)
 
@@ -42,7 +71,7 @@
 | R7 | Clicking an alternative dropped the old platform | Old platform re-added as an alternative, one edit per frame |
 | R8 | No way to remove a stop | Second click on the selected stop's own platform |
 | R9 | Train buttons overlapped depending on the camera | Positions read from the game's icon nodes every 4 frames, overlapping ones side by side |
-| R10 | Alternative outline invisible on dark line colours | Outline 80 % towards white on dark colours |
+| R10 | Alternative outline invisible on dark line colors | Outline 80 % towards white on dark colors |
 | R11 | The stop-number badge was confusing | Removed |
 
 ## Task 8 findings (2026-12-01)
@@ -52,7 +81,7 @@
 | R1 | Pills switched too late and were too small | Collapse above 1000 m, open below 800 m (camera distance); bigger |
 | R2 | Opening on hover | Worked as built |
 | R3 | Folded back too slowly | About 0.2 s after the mouse leaves |
-| R4 | A bare number didn't say what the pill is | Numbered mini buttons in the buttons' looks, caret under them (user's pick); numbers centred |
+| R4 | A bare number didn't say what the pill is | Numbered mini buttons in the buttons' looks, caret under them (user's pick); numbers centered |
 
 Not ours: a station-window crash ("attempt to call field '?'" in `StationGroupWindowContent`) also appears in crash
 reports from before this mod existed.

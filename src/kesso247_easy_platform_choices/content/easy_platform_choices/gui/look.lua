@@ -1,13 +1,14 @@
 --- How a platform button looks (spec "Button content and states"; user's look "C", 2026-12-01). Pure.
 --
--- Three looks: "free" (neutral grey), "main" (a stop's platform, filled with the line colour), "alt" (an
--- alternative: dark plate, ring in the line colour, "alt"). No mark for the selected stop. A platform the line
+-- Three looks: "free" (neutral gray), "main" (a stop's platform, filled with the line color), "alt" (an
+-- alternative: dark plate, ring in the line color, "alt"). No mark for the selected stop. A platform the line
 -- can't use keeps its state but is dimmed (user, 2026-12-01); `usable` and the tooltip say why.
 --
 -- Button = { state, fill, text, ring, mark, badge, select_stop, usable, tooltip_key, key }
---   fill, text, ring  {r, g, b, a}; ring: the one-pixel border of an "alt" (the line colour, a lighter shade of a
+--   fill, text, ring  {r, g, b, a}; ring: the one-pixel border of an "alt" (the line color, a lighter shade of a
 --                     dark one, R10); nil otherwise
 --   mark         "alt" or nil
+--   symbol       "check" on a stop's platform in color-blind mode, else nil; an alternative's ring is then white
 --   dim          true when the line can't use the platform: fill and ring at 60 %, text at 70 % opacity
 --   badge        the stop numbers using this platform, joined with "·"; select_stop the first of them (not drawn:
 --                the user removed the badge as confusing, 2026-12-01)
@@ -20,7 +21,7 @@ local actions = require("kesso247_easy_platform_choices::/easy_platform_choices/
 
 local look = {}
 
-local GREY = { 0.31, 0.35, 0.39, 0.94 }
+local GRAY = { 0.31, 0.35, 0.39, 0.94 }
 local PLATE = { 0.14, 0.19, 0.26, 1 }
 local WHITE = { 1, 1, 1, 1 }
 local DARK = { 0.08, 0.08, 0.08, 1 }
@@ -52,6 +53,7 @@ end
 
 -- what an action does, as a tooltip text key
 local function tip_of(a)
+	if a.kind == "add" and a.before then return "epc_tip_before" end
 	if a.kind == "add" then return a.insert_after and "epc_tip_insert" or "epc_tip_add" end
 	if a.kind == "change_main" then return "epc_tip_move" end
 	if a.kind == "move" then return "epc_tip_shift_move" end
@@ -79,10 +81,14 @@ local function tooltip_of(ed, p, enabled)
 		local c = actions.resolve(ed, p, { ctrl = true }, enabled)
 		lines[#lines + 1] = { label = "epc_tip_ctrl", text = tip_of(c), stop = c.stop, group = c.group }
 	end
+	if enabled.before ~= false and plain.kind ~= "new_line" and plain.reason ~= "no_line" then
+		local a = actions.resolve(ed, p, { ctrl = true, shift = true }, enabled)
+		if a.before then lines[#lines + 1] = { label = "epc_tip_ctrl_shift", text = tip_of(a), stop = a.before } end
+	end
 	return lines, tip_of(plain)
 end
 
-local LIGHTEN = 0.8 -- R10: how far a dark line colour's outline moves towards white (0.55 wasn't enough)
+local LIGHTEN = 0.8 -- R10: how far a dark line color's outline moves towards white (0.55 wasn't enough)
 local DIM_FILL, DIM_TEXT = 0.6, 0.7 -- user, 2026-12-01: 0.4/0.5 was hard to see
 
 local function faded(c, f)
@@ -95,24 +101,26 @@ local function key_of(t)
 	return string.format("%.3f,%.3f,%.3f,%.3f", t[1], t[2], t[3], t[4])
 end
 
---- The look of platform p's button for the editor state ed; enabled = {ctrl, shift} from the settings.
-function look.button(ed, p, enabled)
+--- The look of platform p's button for the editor state ed; enabled = {ctrl, shift, before} from the settings;
+-- symbols = color-blind mode.
+function look.button(ed, p, enabled, symbols)
 	enabled = enabled or {}
 	local c = ed.color or TEAL
 	local line = { c.r, c.g, c.b, 1 }
 	local light = (c.r + c.g + c.b) / 3 > 0.5
-	-- R10: a dark line colour vanishes on the alternative's dark plate; outline it in a lighter shade (a stop's own
-	-- platform filled with a dark colour is fine on the dark map, user 2026-12-01)
+	-- R10: a dark line color vanishes on the alternative's dark plate; outline it in a lighter shade (a stop's own
+	-- platform filled with a dark color is fine on the dark map, user 2026-12-01)
 	local dark = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b < 0.2
 	local edge = dark and { c.r + (1 - c.r) * LIGHTEN, c.g + (1 - c.g) * LIGHTEN, c.b + (1 - c.b) * LIGHTEN, 1 } or line
 	local mains, alts = uses(ed, p)
-	local b = { state = "free", fill = GREY, text = WHITE, usable = p.usable ~= false }
+	local b = { state = "free", fill = GRAY, text = WHITE, usable = p.usable ~= false }
 	local numbers = nil
 	if #mains > 0 then
 		b.state, b.fill, b.text = "main", line, light and DARK or WHITE
+		b.symbol = symbols and "check" or nil
 		numbers = mains
 	elseif #alts > 0 then
-		b.state, b.fill, b.ring, b.mark = "alt", PLATE, edge, "alt"
+		b.state, b.fill, b.ring, b.mark = "alt", PLATE, symbols and WHITE or edge, "alt"
 		numbers = alts
 	end
 	if numbers then
@@ -127,8 +135,24 @@ function look.button(ed, p, enabled)
 	local lines, plain = tooltip_of(ed, p, enabled)
 	b.tooltip, b.tooltip_key = lines, plain
 	if p.usable == false then b.tooltip_key = "epc_tip_" .. tostring(p.reason) end
-	b.key = b.state .. "|" .. key_of(b.fill) .. "|" .. key_of(b.ring) .. "|" .. key_of(b.text)
+	b.key = b.state .. "|" .. key_of(b.fill) .. "|" .. key_of(b.ring) .. "|" .. key_of(b.text) .. "|" .. tostring(b.symbol)
 	return b
+end
+
+--- The platforms of `list` that get a button: all of them, or with `hide` (setting "Hide unusable platforms") only
+-- those the line can use or already uses. The platform with flat number `keep` always stays (the undo button's).
+function look.visible(ed, list, hide, keep)
+	if not hide then return list end
+	local out = {}
+	for _, p in ipairs(list) do
+		local used = false
+		if p.usable == false and p.flat ~= keep then
+			local mains, alts = uses(ed, p)
+			used = #mains > 0 or #alts > 0
+		end
+		if p.usable ~= false or p.flat == keep or used then out[#out + 1] = p end
+	end
+	return out
 end
 
 local MAX_TILES = 8
@@ -136,11 +160,15 @@ local MAX_TILES = 8
 --- How a station's collapsed pill looks when zoomed far out (Task 8): a folded copy of its row, one numbered mini
 -- button per platform in the full button's own look (stop's platform, alternative, unused; dimmed when the line
 -- can't use it), at most 8 and `more` for the rest, with a caret under it: it opens on hover (R4, user's pick).
--- Tile = { number, fill, text, ring, dim }. used: the line uses any of the platforms.
-function look.pill(ed, list)
+-- Tile = { number, fill, text, ring, dim }. used: the line uses any of the platforms. In color-blind mode (symbols)
+-- there is no room for a symbol: a stop's platform is white with a dark number instead of the line color.
+function look.pill(ed, list, symbols)
 	local used, tiles, parts = false, {}, {}
 	for i, p in ipairs(list) do
-		local b = look.button(ed, p)
+		local b = look.button(ed, p, nil, symbols)
+		if b.symbol then
+			b.fill, b.text = b.dim and faded(WHITE, DIM_FILL) or WHITE, DARK
+		end
 		used = used or b.state ~= "free"
 		if i <= MAX_TILES then
 			tiles[i] = { number = p.flat, fill = b.fill, text = b.text, ring = b.ring, dim = b.dim }

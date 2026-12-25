@@ -150,9 +150,100 @@ describe("actions.resolve", function()
 			actions.resolve(editor(1), platform(30, 1, 1, 1), SHIFT, { ctrl = true, shift = false }))
 	end)
 
-	it("ctrl wins over shift when both are held", function()
+	it("ctrl wins over shift when both are held and Ctrl+Shift+click is switched off", function()
 		assert.are.same({ kind = "toggle_alt", stop = 1, add = true },
-			actions.resolve(editor(1), platform(10, 1, 2, 2), { ctrl = true, shift = true }))
+			actions.resolve(editor(1), platform(10, 1, 2, 2), { ctrl = true, shift = true }, { before = false }))
+	end)
+
+	it("Ctrl+Shift+click adds a stop before the selected one, or a new first stop (Seb, 2026-12-25)", function()
+		local both = { ctrl = true, shift = true }
+		local ed = editor(nil, { stops = { { group = 1, station = 1, terminal = 1, alts = {} }, false,
+			{ group = 2, station = 1, terminal = 1, alts = {} } } })
+		assert.are.same({ kind = "add", insert_after = 0, before = 1 }, actions.resolve(ed, platform(30, 1, 1, 1), both))
+		ed.selected = 3
+		assert.are.same({ kind = "add", insert_after = 2, before = 3 }, actions.resolve(ed, platform(30, 1, 1, 1), both))
+		assert.are.same({ kind = "none", reason = "already" }, actions.resolve(ed, platform(2, 1, 1, 1), both))
+		ed.stops, ed.creating = {}, true
+		assert.are.same({ kind = "new_line" }, actions.resolve(ed, platform(30, 1, 1, 1), both))
+	end)
+end)
+
+-- one click adds a station's platforms as alternatives; Seb, 2026-12-25: most players keep vehicles in their direction
+-- of travel, except at end points
+describe("actions.alternatives", function()
+	local actions
+	before_each(function()
+		mock.reset()
+		unload_mod()
+		actions = load_mod("actions")
+	end)
+
+	local EAST, WEST = { x = 1, y = 0 }, { x = -3, y = 0.2 }
+	local PAX, CARGO = { passengers = true, cargo = false }, { passengers = false, cargo = true }
+	local function p(flat, tangent, extra)
+		local t = { group = 10, station = 1, terminal = flat, flat = flat, usable = true, tangent = tangent, goods = PAX }
+		for k, v in pairs(extra or {}) do t[k] = v end
+		return t
+	end
+	local function stop(group, terminal, alts) return { group = group, station = 1, terminal = terminal, alts = alts or {} } end
+	-- group 10 platform 1 is stop 2, between stations 5 and 6: the line passes through
+	local function through(extra)
+		local ed = { selected = 2, line = 7, stops = { stop(5, 1), stop(10, 1), stop(6, 1) } }
+		for k, v in pairs(extra or {}) do ed[k] = v end
+		return ed
+	end
+	local function flats(r)
+		local out = {}
+		for i, q in ipairs(r.add) do out[i] = q.flat end
+		return out
+	end
+	local list = { p(1, EAST), p(2, WEST), p(3, { x = 2, y = 0.5 }), p(4, WEST), p(5, nil) }
+
+	it("same: only platforms in the stop's direction, not those of unknown direction", function()
+		local r = actions.alternatives(through(), list, "same")
+		assert.are.equal(2, r.stop)
+		assert.are.equal(1, r.main.flat)
+		assert.are.same({ 3 }, flats(r))
+	end)
+
+	it("all: both directions", function()
+		assert.are.same({ 2, 3, 4, 5 }, flats(actions.alternatives(through(), list, "all")))
+	end)
+
+	it("same: both directions where the line turns around, not where an out-and-back line passes through", function()
+		local two = { selected = 2, stops = { stop(5, 1), stop(10, 1) } }
+		assert.are.same({ 2, 3, 4, 5 }, flats(actions.alternatives(two, list, "same")))
+		local back = { selected = 3, stops = { stop(5, 1), stop(6, 1), stop(10, 1), false, stop(6, 2) } }
+		assert.are.same({ 2, 3, 4, 5 }, flats(actions.alternatives(back, list, "same")))
+		local middle = { selected = 2, stops = { stop(5, 1), stop(10, 1), stop(6, 1), stop(10, 2) } }
+		assert.are.same({ 3 }, flats(actions.alternatives(middle, list, "same")))
+	end)
+
+	it("skips what the line can't use, other goods than the stop's, and alternatives it has", function()
+		local l = { p(1, EAST), p(2, EAST, { usable = false, reason = "too_short" }), p(3, EAST, { goods = CARGO }),
+			p(4, EAST), p(5, EAST, { goods = { passengers = true, cargo = true } }) }
+		local ed = through({ stops = { stop(5, 1), stop(10, 1, { { station = 1, terminal = 4 } }), stop(6, 1) } })
+		assert.are.same({ 5 }, flats(actions.alternatives(ed, l, "all")))
+	end)
+
+	it("says so when the stop's own direction isn't known; harbours and airports have none to respect", function()
+		local l = { p(1, nil), p(2, EAST) }
+		local r = actions.alternatives(through(), l, "same")
+		assert.are.equal("no_direction", r.reason)
+		assert.are.equal(0, #r.add)
+		l[1].either_way = true
+		assert.are.same({ 2 }, flats(actions.alternatives(through(), l, "same")))
+	end)
+
+	it("offers nothing when switched off, without a selected stop here, while moving, or with nothing to add", function()
+		assert.is_nil(actions.alternatives(through(), list, nil))
+		local none = through()
+		none.selected = nil
+		assert.is_nil(actions.alternatives(none, list, "all"))
+		assert.is_nil(actions.alternatives(through({ selected = 1 }), list, "all"))
+		assert.is_nil(actions.alternatives(through({ moving = 2 }), list, "all"))
+		assert.is_nil(actions.alternatives(through(), { p(1, EAST) }, "all"))
+		assert.is_nil(actions.alternatives(through(), { p(1, EAST), p(2, WEST) }, "same"))
 	end)
 end)
 

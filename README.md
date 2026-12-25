@@ -12,15 +12,28 @@ side of the road.
 - Shift + click a platform to move the selected stop to it. The stop order does not change.
 - When you move a stop with the game's own stop-number button, click a platform to move the stop to it.
 - Ctrl + click a platform to add or remove an alternative platform.
+- Ctrl + Shift + click a platform to add a stop before the selected stop, or a new first stop if none is selected.
+- Click "+3 alt" next to the platforms to add the others as alternatives. It adds only platforms in the same
+  direction, except where the line turns around (the stops before and after are at the same station).
+- Click the undo arrow to take back your last click on a platform button. It goes back up to 10 clicks on the line.
 
 Put the mouse on a button to see what each click does. Far out on the map, a station with several platforms shows
 small numbered buttons. Put the mouse on them to open the row.
 
 ## Settings
 
-Use the gear next to the mod in the mod list.
+Click the mod's icon (a "1" with an arrow) at the top of the screen. Changes apply at once and are kept in the savegame,
+except the debug log. The gear next to the mod in the mod list sets the starting values.
 
 - **Ctrl + click** and **Shift + click**: On or Off. Off makes it a normal click.
+- **Ctrl + Shift + click**: On or Off. Off makes it a Ctrl + click.
+- **All platforms button** ("+3 alt"): Same direction (default), All platforms or Off.
+- **Undo button**: On or Off.
+- **Two-way tracks**: which side trains keep to, for the direction arrows and the same-direction choice.
+- **Passenger and cargo icons**: On or Off.
+- **Hide unusable platforms**: Off or On.
+- **Button size**: Small, Normal or Large.
+- **Color-blind mode**: Off or On. A check mark shows the platform a stop uses; alternatives get a white outline.
 - **Debug log**: On writes each click to the game log. Use it to report a problem.
 
 ## Install
@@ -32,7 +45,7 @@ time. It changes only the user interface.
 
 Open a bug report: https://github.com/sebastiankessel/easy-platform-choices/issues/new?template=bug_report.yml
 
-Enable the debug log in the mod settings and repeat the problem. Then add your mod list and the lines from `stdout.txt`
+Enable the debug log in the mod's settings and repeat the problem. Then add your mod list and the lines from `stdout.txt`
 that start with `[kesso247_easy_platform_choices]`. The file is in
 `Steam/userdata/<your Steam id>/3493540/local/crash_dump`. Copy it before you start the game again.
 
