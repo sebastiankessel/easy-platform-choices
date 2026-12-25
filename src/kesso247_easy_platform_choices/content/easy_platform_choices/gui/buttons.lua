@@ -89,7 +89,7 @@ local function by_top(u, v)
 end
 
 --- entries: the terminal icons on screen, { ikey (the icon), key (its platform), flat, group, x, y, kind ("icon"
--- or "street"), ix, iy (the icon box, also for "street"; default x, y), solo (harbours and airports: never share
+-- or "street"), ix, iy (the icon box, also for "street"; default x, y), solo (harbors and airports: never share
 -- a row) }. prev: the last result, or nil.
 -- Returns { host_of = { ikey -> the ikey that draws its row }, rows = { host ikey -> platform keys by number } }.
 -- Icons of one station group form a cluster when a chain of close pairs links them (icons of different kinds,
@@ -272,7 +272,7 @@ end
 
 local function key_of(p) return tostring(p.group) .. ":" .. tostring(p.flat) end
 
-local function road_less(p) -- harbours and airports keep their buttons centered
+local function road_less(p) -- harbors and airports keep their buttons centered
 	local c = p.carriers or {}
 	local E = api.type.enum.Carrier
 	return c[E.WATER] or c[E.AIR] or false
