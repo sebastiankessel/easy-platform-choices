@@ -51,8 +51,8 @@ Passed in the game, reported by Seb on 2026-12-24 (v1.3.0, revision 16; tested f
 
 ## v2.0 checks: traffic and smart choice
 
-Passed in the game, reported by Seb on 2026-12-25. Changed after that, to check again: names on their own rows in the
-tooltip, the return trip and warning icons, and loops (no return button, no warning where the loop closes).
+Passed in the game, reported by Seb on 2026-12-25. The opposite loop came after that; he reported the same day that it
+works well.
 
 - **Lines per platform**: open a line at a busy station. Each button has a tag with the number of other lines; the
   tooltip names them. 0 is green, 1 or 2 amber, 3 or more red. The line being edited isn't counted. Rows with the extra
