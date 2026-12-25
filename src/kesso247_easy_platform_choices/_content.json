@@ -13,6 +13,7 @@
         "easy_platform_choices/gui/epc_no_entry@2x.tga",
         "easy_platform_choices/gui/epc_passenger@2x.tga",
         "easy_platform_choices/gui/epc_square@2x.tga",
+        "easy_platform_choices/gui/epc_toolbar@2x.tga",
         "easy_platform_choices/gui/epc_undo@2x.tga",
         "easy_platform_choices/gui/history.lua",
         "easy_platform_choices/gui/install.lua",
@@ -22,6 +23,10 @@
         "easy_platform_choices/gui/log.lua",
         "easy_platform_choices/gui/look.lua",
         "easy_platform_choices/gui/platforms.lua",
-        "easy_platform_choices/gui/settings.lua"
+        "easy_platform_choices/gui/settings.lua",
+        "easy_platform_choices/gui/settings_window.css.lua",
+        "easy_platform_choices/gui/settings_window.lua",
+        "easy_platform_choices/gui/toolbar.res.lua",
+        "easy_platform_choices/gui/toolbar.script.lua"
     ]
 }

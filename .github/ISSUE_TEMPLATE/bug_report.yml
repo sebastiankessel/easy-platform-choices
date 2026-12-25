@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Thanks for reporting a problem. Before you start:
-        1. Turn on **Debug log** in the mod settings (the gear next to the mod in the mod list).
+        1. Turn on **Debug log** in the mod's settings (its icon at the top of the screen, a "1" with an arrow).
         2. Repeat the problem in the game.
         3. Copy `stdout.txt` **right away**, before you start the game again. The game writes a new one every session.
 

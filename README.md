@@ -22,7 +22,8 @@ small numbered buttons. Put the mouse on them to open the row.
 
 ## Settings
 
-Use the gear next to the mod in the mod list.
+Click the mod's icon (a "1" with an arrow) at the top of the screen. Changes apply at once and are kept in the savegame,
+except the debug log. The gear next to the mod in the mod list sets the starting values.
 
 - **Ctrl + click** and **Shift + click**: On or Off. Off makes it a normal click.
 - **Ctrl + Shift + click**: On or Off. Off makes it a Ctrl + click.
@@ -44,7 +45,7 @@ time. It changes only the user interface.
 
 Open a bug report: https://github.com/sebastiankessel/easy-platform-choices/issues/new?template=bug_report.yml
 
-Enable the debug log in the mod settings and repeat the problem. Then add your mod list and the lines from `stdout.txt`
+Enable the debug log in the mod's settings and repeat the problem. Then add your mod list and the lines from `stdout.txt`
 that start with `[kesso247_easy_platform_choices]`. The file is in
 `Steam/userdata/<your Steam id>/3493540/local/crash_dump`. Copy it before you start the game again.
 
