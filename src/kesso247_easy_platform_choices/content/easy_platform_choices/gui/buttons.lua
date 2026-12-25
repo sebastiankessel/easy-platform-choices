@@ -44,7 +44,6 @@ local OPPOSITE = { cw = "kesso247_easy_platform_choices::/easy_platform_choices/
 local STAR = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_star.tga"
 local WARNING = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_warning.tga"
 local LINE_ICON = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_line.tga"
-local STAR_COLOR = { 0.941, 0.722, 0.251, 1 }
 -- the tag with the number of other lines: fill and text by traffic.level, or plain
 local LOAD = {
 	free = { { 0.36, 0.75, 0.42, 1 }, { 0.08, 0.08, 0.08, 1 } },
@@ -758,8 +757,8 @@ local function register()
 		-- line 1: number, "alt", no-entry sign, arrow; line 2 (rail): the platform length, small. Narrow, so
 		-- neighboring platforms' buttons overlap less (run 3)
 		local top = {}
-		if params.star then top[1] = icon("epc-lead-", STAR, STAR_COLOR) end
-		if params.wrong then top[#top + 1] = icon("epc-lead-", WARNING, { 1, 1, 1, 1 }) -- its image has its own colors
+		if params.star then top[1] = icon("epc-lead-", STAR, { 1, 1, 1, 1 }) end -- own colors, like the warning
+		if params.wrong then top[#top + 1] = icon("epc-lead-", WARNING, { 1, 1, 1, 1 })
 		end
 		if b.symbol == "check" then top[#top + 1] = icon("epc-lead-", CHECK) end -- color-blind mode: this stop's platform
 		top[#top + 1] = builtin.TextView{ meta = { class = buttons.NUMBER_CLASS[size], styleSheet = fg },

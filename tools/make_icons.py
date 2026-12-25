@@ -2,7 +2,7 @@
 """Draws the buttons' small white icons: epc_check, epc_passenger, epc_cargo, epc_undo, epc_return, epc_loop_cw,
 epc_loop_ccw, epc_star,
 epc_warning, epc_line (@2x.tga, 64 x 64, white with
-alpha, the warning in color; the style colors them). Dev only, not shipped. Needs Pillow.
+alpha, the star and the warning in color; the style colors the others). Dev only, not shipped. Needs Pillow.
 Usage: python3 tools/make_icons.py [preview.png]"""
 import math
 import struct
@@ -72,11 +72,13 @@ def loop_ccw(d):
 
 
 def star(d):
-    points = []
-    for i in range(10):
-        r, a = (30 if i % 2 == 0 else 12.5), math.radians(-90 + 36 * i)
-        points += [32 + r * math.cos(a), 34 + r * math.sin(a)]
-    d.polygon(s(*points), fill=255)
+    # in its own colors: gold with a dark edge, so it shows on a yellow or orange line too
+    def points(outer, inner):
+        for i in range(10):
+            r, a = (outer if i % 2 == 0 else inner), math.radians(-90 + 36 * i)
+            yield from (32 + r * math.cos(a), 34 + r * math.sin(a))
+    d.polygon(s(*points(33, 16.5)), fill=(24, 30, 40, 255))
+    d.polygon(s(*points(24, 10.5)), fill=(255, 200, 61, 255))
 
 
 def warning(d):
@@ -100,7 +102,7 @@ tiles = []
 for name, draw in {"check": check, "passenger": passenger, "cargo": cargo, "undo": undo, "return": back, "loop_cw": loop_cw,
                    "loop_ccw": loop_ccw, "star": star,
                    "warning": warning, "line": line}.items():
-    if name == "warning":
+    if name in ("star", "warning"):
         image = Image.new("RGBA", (N * SS, N * SS), (255, 255, 255, 0))
         draw(ImageDraw.Draw(image))
         image = image.resize((N, N), Image.LANCZOS)
