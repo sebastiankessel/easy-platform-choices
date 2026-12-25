@@ -69,6 +69,13 @@ function actions.resolve(ed, p, mods, enabled)
 		return { kind = "none", reason = "no_line" }
 	end
 
+	-- the game's own stop-move mode: every click is where that stop goes, with or without a modifier
+	if ed.moving then
+		local stop = ed.stops[ed.moving]
+		if is_main(stop, p) then return { kind = "none", reason = "already" } end
+		return onto("move", ed.moving, stop, p)
+	end
+
 	local n = ed.selected
 	if n ~= nil and not ed.stops[n] then n = nil end -- stale: past the end, or a waypoint
 

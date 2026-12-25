@@ -1,9 +1,10 @@
 --- The line editor's state as plain data, read from the game's CommonActionParams (build 40444).
 -- Engine reads only, no GUI calls: safe in a click handler and in a step timer.
 --
--- Editor = { mode, selected, creating, line, color, carriers, stops }
+-- Editor = { mode, selected, moving, creating, line, color, carriers, stops }
 --   mode      the editor mode, getModeState()[1] ("MAIN", "SEGMENT", "MOVE_STOP", ...)
 --   selected  stop n of {"SEGMENT", n}; nil when none, past the end of the path, or a waypoint
+--   moving    stop n of {"MOVE_STOP", {stopNumber = n}}, the game's own stop-move mode; nil like selected
 --   creating  a new line is being created (creatingNewLineState)
 --   line      the line entity, nil for a line not saved yet
 --   color     {r, g, b} from the line's COLOR component, nil for a line not saved yet
@@ -71,10 +72,15 @@ function editor.snapshot(cp)
 	if mode[1] == "SEGMENT" and type(mode[2]) == "number" and stops[mode[2]] then
 		selected = mode[2]
 	end
+	local moving = nil
+	if mode[1] == "MOVE_STOP" and type(mode[2]) == "table" and stops[mode[2].stopNumber or 0] then
+		moving = mode[2].stopNumber
+	end
 	local entity = line_entity(line)
 	return {
 		mode = mode[1],
 		selected = selected,
+		moving = moving,
 		creating = old(cp.creatingNewLineState) == true,
 		line = entity,
 		color = color_of(entity),

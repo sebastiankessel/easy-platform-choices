@@ -40,6 +40,15 @@ describe("editor.snapshot", function()
 		assert.is_nil(ed.selected)
 	end)
 
+	it("reads the stop being moved in MOVE_STOP; none for a waypoint, a stale number or another mode", function()
+		local line = { path = { stop(10, 1, 1), { waypoint = {} } } }
+		assert.are.equal(1, editor.snapshot(fake_cp({ "MOVE_STOP", { stopNumber = 1 } }, line)).moving)
+		assert.is_nil(editor.snapshot(fake_cp({ "MOVE_STOP", { stopNumber = 2 } }, line)).moving)
+		assert.is_nil(editor.snapshot(fake_cp({ "MOVE_STOP", { stopNumber = 5 } }, line)).moving)
+		assert.is_nil(editor.snapshot(fake_cp({ "MOVE_STOP" }, line)).moving)
+		assert.is_nil(editor.snapshot(fake_cp({ "SEGMENT", 1 }, line)).moving)
+	end)
+
 	it("turns the path into 1-based stops, waypoints as false", function()
 		local line = { path = {
 			stop(10, 1, 2, { { station = 0, terminal = 3 } }),

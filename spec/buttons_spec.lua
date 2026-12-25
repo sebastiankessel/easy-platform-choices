@@ -15,14 +15,15 @@ describe("buttons.row_layout", function()
 		assert.are.same({ rows = 0, per_row = 0 }, buttons.row_layout(0))
 	end)
 
-	it("shows in SEGMENT and while creating a line, not elsewhere", function()
+	it("shows in SEGMENT, while creating a line and while moving a stop, not elsewhere", function()
 		assert.is_true(buttons.shows({ "SEGMENT", 2 }, false))
 		assert.is_true(buttons.shows({ "SEGMENT", nil }, false))
 		assert.is_false(buttons.shows({ "SEGMENT", -1 }, false))
 		assert.is_true(buttons.shows({ "MAIN" }, true))
 		assert.is_false(buttons.shows({ "MAIN" }, false))
 		assert.is_false(buttons.shows({ "SEND_TO_LINE" }, true))
-		assert.is_false(buttons.shows({ "MOVE_STOP", 1 }, false))
+		assert.is_true(buttons.shows({ "MOVE_STOP", { stopNumber = 1 } }, false, 1))
+		assert.is_false(buttons.shows({ "MOVE_STOP", { stopNumber = 2 } }, false, nil)) -- a waypoint
 		assert.is_false(buttons.shows(nil, false))
 	end)
 

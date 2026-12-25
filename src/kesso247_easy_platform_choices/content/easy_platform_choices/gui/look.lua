@@ -71,6 +71,7 @@ local function tooltip_of(ed, p, enabled)
 	if p.usable == false then lines[#lines + 1] = { text = "epc_tip_" .. tostring(p.reason) } end
 	local plain = actions.resolve(ed, p, {}, enabled)
 	lines[#lines + 1] = { label = "epc_tip_click", text = tip_of(plain), stop = plain.kind == "remove" and plain.stop or nil }
+	if ed.moving then return lines, tip_of(plain) end -- the modifiers change nothing while the game moves a stop
 	if enabled.shift ~= false and ed.selected and ed.stops[ed.selected] then
 		lines[#lines + 1] = { label = "epc_tip_shift", text = tip_of(actions.resolve(ed, p, { shift = true }, enabled)) }
 	end

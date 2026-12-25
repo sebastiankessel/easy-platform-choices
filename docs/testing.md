@@ -20,6 +20,8 @@
   selected stop's station (adds, then removes an alternative), and of another station (the message names the stop
   and the station to pick).
 - Click an alternative of the selected stop: it becomes the stop's platform, and the old one becomes an alternative.
+- Start the game's own stop move (click a stop number on the map): the buttons stay. Click a platform of the same
+  station, then again one of another station: the stop moves, keeps its place and is selected. No stop is added.
 - Hover: the tooltip has a line each for Click, Shift+click and Ctrl+click.
 - Train station zoomed in: buttons don't cover each other at any camera angle; lengths under the numbers; a track
   too short or a cargo-only platform shows a no-entry sign.

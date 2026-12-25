@@ -10,6 +10,7 @@ side of the road.
 - Click a different platform of the same station to move the selected stop to it.
 - Click the platform of the selected stop again to remove the stop.
 - Shift + click a platform to move the selected stop to it. The stop order does not change.
+- When you move a stop with the game's own stop-number button, click a platform to move the stop to it.
 - Ctrl + click a platform to add or remove an alternative platform.
 
 Put the mouse on a button to see what each click does. Far out on the map, a station with several platforms shows
