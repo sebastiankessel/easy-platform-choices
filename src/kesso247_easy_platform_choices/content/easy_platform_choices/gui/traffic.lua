@@ -31,8 +31,8 @@ local function stops_of(line, stamp)
 	return kept[line]
 end
 
---- The other lines on each platform of station group `group`: { ["s0:t0"] = { Use } } (0-based indices), sorted by
--- name. own: the line being edited, left out. stamp: any text that changes when the lines may have.
+--- The other lines on each platform of station group `group`: { ["s0:t0"] = { Use } } (0-based indices): those
+-- that stop there first, then those that have it as an alternative, by name. own: the line being edited, left out. stamp: any text that changes when the lines may have.
 function traffic.at(group, own, stamp)
 	local out = {}
 	local ok, lines = pcall(function() return api.engine.system.lineSystem.getLinesForStationGroup(group) end)
@@ -57,6 +57,7 @@ function traffic.at(group, own, stamp)
 	end
 	for _, uses in pairs(out) do
 		table.sort(uses, function(a, b)
+			if a.alt ~= b.alt then return b.alt end
 			if a.name ~= b.name then return a.name < b.name end
 			return a.line < b.line
 		end)
@@ -80,17 +81,18 @@ end
 
 local MAX_NAMES = 8
 
---- The lines' names for a tooltip: "Coast Line, Harbor Express (alt)", at most 8 and "+n" for the rest.
+--- The lines' names for a tooltip, each on its own row (names can be long, and the game doesn't wrap tooltips): at
+-- most 8, and "+n" for the rest.
 function traffic.names(uses)
 	local names = {}
 	for i, u in ipairs(uses) do
 		if i > MAX_NAMES then
-			names[i] = "+" .. (#uses - MAX_NAMES)
+			names[i] = "\n+" .. (#uses - MAX_NAMES)
 			break
 		end
-		names[i] = u.name .. (u.alt and " (alt)" or "")
+		names[i] = "\n- " .. u.name .. (u.alt and " (alt)" or "")
 	end
-	return table.concat(names, ", ")
+	return table.concat(names)
 end
 
 return traffic

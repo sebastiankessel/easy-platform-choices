@@ -81,6 +81,37 @@ describe("advice", function()
 		end)
 	end)
 
+	describe("is_loop", function()
+		local at = { { x = 0, y = 0 }, { x = 394, y = -445 }, { x = 420, y = -90 }, { x = 1200, y = 0 } }
+		local function pos(s) return at[s.group] end
+
+		it("tells a round line from one that only goes out", function()
+			assert.is_true(advice.is_loop(ed({ stop(1), stop(2), stop(3) }), pos)) -- Seb's test, 2026-12-25
+			assert.is_false(advice.is_loop(ed({ stop(1), stop(3), stop(4) }), pos))
+			assert.is_false(advice.is_loop(ed({ stop(1), stop(2) }), pos))
+			assert.is_false(advice.is_loop(ed({ stop(1), stop(2), stop(3), stop(2, 2) }), pos))
+			assert.is_false(advice.is_loop(ed({ stop(1), stop(2), stop(5) }), pos)) -- a stop nobody knows the place of
+		end)
+
+		it("gives no warning at the stop where a loop closes with a sharp turn", function()
+			local function here(flat, y) local p = platform(1, flat, { x = 0, y = y }) p.pos = at[1] return p end
+			assert.are.same({}, advice.wrong_side(ed({ stop(1), stop(2), stop(3) }), { here(1, 1), here(2, -1) }, pos))
+		end)
+
+		it("knows the direction past the last stop of a loop", function()
+			-- a square, clockwise; its last stop faces the wrong way
+			local corner = { { x = 0, y = 0 }, { x = 0, y = 100 }, { x = 100, y = 100 }, { x = 100, y = 0 } }
+			local p = platform(4, 1, { x = 1, y = 1 })
+			p.pos = corner[4]
+			assert.are.same({ [1] = false }, advice.wrong_side(ed({ stop(1), stop(2), stop(3), stop(4) }), { p },
+				function(s) return corner[s.group] end))
+		end)
+	end)
+
+	it("gives no warning at the ends of a line that only goes out so far", function()
+		assert.are.same({}, advice.wrong_side(ed({ stop(1, 2), stop(2), stop(3) }), station(1), pos_of))
+	end)
+
 	describe("return_trip", function()
 		local function flats(trip)
 			local out = {}

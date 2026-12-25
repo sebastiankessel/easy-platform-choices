@@ -48,7 +48,7 @@ local HELP = {
 	{ name = "epc_help_icons", rows = {
 		{ image = "epc_star.tga", color = { 0.941, 0.722, 0.251, 1 }, text = "epc_help_star", on = settings.suggest },
 		{ image = "epc_line.tga", text = "epc_help_traffic", on = function() return settings.traffic() ~= nil end },
-		{ image = "epc_warning.tga", color = { 1, 0.65, 0.2, 1 }, text = "epc_help_facing", on = settings.facing },
+		{ image = "epc_warning.tga", text = "epc_help_facing", on = settings.facing },
 		{ image = "epc_arrow.tga", text = "epc_help_arrow" },
 		{ image = "epc_passenger.tga", text = "epc_help_passenger", on = settings.goods },
 		{ image = "epc_cargo.tga", text = "epc_help_cargo", on = settings.goods },

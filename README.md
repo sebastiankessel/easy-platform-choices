@@ -29,6 +29,7 @@ side of the road.
   straight line from stop to stop, so it can be wrong on roads with many bends.
 - When a line has three or more stops and no way back, a button at its last stop adds the way back on the platforms on
   the other side (A - B - C becomes A - B - C - B). A station with no other side keeps the same platform.
+  A loop, a line that ends near its first stop, gets no button.
 
 Put the mouse on a button to see what each click does. Far out on the map, a station with several platforms shows
 small numbered buttons. Put the mouse on them to open the row.

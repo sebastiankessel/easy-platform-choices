@@ -176,8 +176,8 @@ describe("the row's traffic and smart choice (v2.0)", function()
 		assert.are.same({ "1", "160m", "1", "2", "160m", "3", "3", "160m", "0", "4", "160m", "1" }, out.texts)
 		assert.are.equal(4, out.images.line)
 		_ = function(k) return k == "epc_tip_lines" and "lines: {list}" or k end
-		assert.is_truthy(tooltip(draw(), "lines: Amber, Blue, Green"))
-		assert.is_truthy(tooltip(draw(), "lines: Blue (alt)"))
+		assert.is_truthy(tooltip(draw(), " \nlines: \n- Amber\n- Blue\n- Green"))
+		assert.is_truthy(tooltip(draw(), "lines: \n- Blue (alt)"))
 		_ = function(k) return k end
 	end)
 

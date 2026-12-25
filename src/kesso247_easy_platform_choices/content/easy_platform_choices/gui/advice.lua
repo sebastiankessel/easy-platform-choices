@@ -31,32 +31,61 @@ local function is_main(stop, p)
 	return stop.group == p.group and stop.station == p.station and stop.terminal == p.terminal
 end
 
--- the stop before and after index i, without waypoints and without going round the end of the line
-local function before(ed, i)
+-- the stop before and after index i, without waypoints; round: past the end of the line it goes on at the other end
+local function before(ed, i, round)
 	for j = i - 1, 1, -1 do if ed.stops[j] then return ed.stops[j] end end
+	for j = #ed.stops, i + 1, -1 do if round and ed.stops[j] then return ed.stops[j] end end
 	return nil
 end
-local function after(ed, i)
+local function after(ed, i, round)
 	for j = i + 1, #ed.stops do if ed.stops[j] then return ed.stops[j] end end
+	for j = 1, i - 1 do if round and ed.stops[j] then return ed.stops[j] end end
 	return nil
 end
 
 -- which way the line goes at `here`, coming from stop `prev` and going on to stop `next_stop` (either may be nil).
--- nil where it isn't known or the line turns back.
-local function direction(prev, here, next_stop, pos_of)
+-- nil where it isn't known or the line turns sharply. sure: only where both are known and the turn is at most 90 degrees.
+local function direction(prev, here, next_stop, pos_of, sure)
 	local a, b = unit(prev and pos_of(prev), here), unit(here, next_stop and pos_of(next_stop))
 	if a and b then
 		local x, y = a.x + b.x, a.y + b.y
-		if x * x + y * y < 0.5 then return nil end -- a turn of more than about 140 degrees
+		if x * x + y * y < (sure and 2 or 1) then return nil end -- 1: a turn of 120 degrees, 2: of 90
 		return { x = x, y = y }
 	end
+	if sure then return nil end
 	return a or b
 end
 
--- the line's direction at its own stop n
+-- the line's direction at its own stop n, where it is clear enough for a warning
 local function direction_at(ed, n, here, pos_of)
 	if actions.turns_at(ed, n) then return nil end
-	return direction(before(ed, n), here, after(ed, n), pos_of)
+	local round = advice.goes_round(ed, pos_of)
+	return direction(before(ed, n, round), here, after(ed, n, round), pos_of, true)
+end
+
+local HOME = 0.6 -- the way from the last stop to the first, as a share of the way out: below it, the line is a loop
+
+--- Whether the line is a loop: three or more stops, each at another station, that end near where they began. A line
+-- that has only its way out ends far from it. Measured in straight lines from stop to stop (on a straight road the
+-- share is 1, round a square block a third).
+function advice.is_loop(ed, pos_of)
+	if advice.one_way(ed) == nil then return false end
+	local first, last, out = nil, nil, 0
+	for _, s in ipairs(ed.stops) do
+		if s then
+			local pos = pos_of(s)
+			if pos == nil then return false end
+			if last then out = out + math.sqrt((pos.x - last.x) ^ 2 + (pos.y - last.y) ^ 2) end
+			first, last = first or pos, pos
+		end
+	end
+	return math.sqrt((first.x - last.x) ^ 2 + (first.y - last.y) ^ 2) < HOME * out
+end
+
+--- Whether the line goes on from its last stop to its first as it is meant to: a loop, or a line with a way back; not
+-- one that has only its way out so far.
+function advice.goes_round(ed, pos_of)
+	return advice.one_way(ed) == nil or advice.is_loop(ed, pos_of)
 end
 
 --- The best platform of `list` (one station, platforms.list) for what a plain click there does (actions.resolve):
@@ -73,7 +102,8 @@ function advice.suggest(ed, list, pos_of)
 	local own, prev, next_stop = nil, nil, nil
 	if n and (ed.moving or ed.stops[n].group == group) then
 		own = n
-		prev, next_stop = before(ed, n), after(ed, n)
+		local round = advice.goes_round(ed, pos_of)
+		prev, next_stop = before(ed, n, round), after(ed, n, round)
 	elseif n then
 		prev, next_stop = ed.stops[n], after(ed, n)
 	else

@@ -41,7 +41,7 @@ local RETURN = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_r
 local STAR = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_star.tga"
 local WARNING = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_warning.tga"
 local LINE_ICON = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_line.tga"
-local STAR_COLOR, WARNING_COLOR = { 0.941, 0.722, 0.251, 1 }, { 1, 0.65, 0.2, 1 }
+local STAR_COLOR = { 0.941, 0.722, 0.251, 1 }
 -- the tag with the number of other lines: fill and text by traffic.level, or plain
 local LOAD = {
 	free = { { 0.36, 0.75, 0.42, 1 }, { 0.08, 0.08, 0.08, 1 } },
@@ -640,7 +640,8 @@ local function hints_of(group, ed, list)
 		return known[stop] or nil
 	end
 	hit = { list = list, at = at, star = settings.suggest() and advice.suggest(ed, list, pos_of) or nil,
-		wrong = settings.facing() and advice.wrong_side(ed, list, pos_of) or {} }
+		wrong = settings.facing() and advice.wrong_side(ed, list, pos_of) or {},
+		loop = settings.return_trip() and advice.is_loop(ed, pos_of) }
 	hints[group] = hit
 	return hit
 end
@@ -705,7 +706,8 @@ local function register()
 		-- neighboring platforms' buttons overlap less (run 3)
 		local top = {}
 		if params.star then top[1] = icon("epc-lead-", STAR, STAR_COLOR) end
-		if params.wrong then top[#top + 1] = icon("epc-lead-", WARNING, WARNING_COLOR) end
+		if params.wrong then top[#top + 1] = icon("epc-lead-", WARNING, { 1, 1, 1, 1 }) -- its image has its own colors
+		end
 		if b.symbol == "check" then top[#top + 1] = icon("epc-lead-", CHECK) end -- color-blind mode: this stop's platform
 		top[#top + 1] = builtin.TextView{ meta = { class = buttons.NUMBER_CLASS[size], styleSheet = fg },
 			text = tostring(p.flat) }
@@ -755,12 +757,15 @@ local function register()
 			tip[i] = (line.label and (_(line.label) .. " ") or "")
 				.. look.fill(_(line.text), { stop = line.stop, name = name_of(line.group) })
 		end
+		-- a blank row between what the clicks do, the advice and the other lines
+		if params.star or params.wrong then tip[#tip + 1] = " " end
 		if params.star then tip[#tip + 1] = _(params.star == "direction" and "epc_tip_star_way" or "epc_tip_star") end
 		if params.wrong then
 			tip[#tip + 1] = params.wrong == true and _("epc_tip_wrong_side")
 				or _("epc_tip_wrong_side") .. " " .. look.fill(_("epc_tip_right_side"), { number = params.wrong })
 		end
 		if params.load then
+			tip[#tip + 1] = " "
 			tip[#tip + 1] = #p.lines == 0 and _("epc_tip_free")
 				or look.fill(_("epc_tip_lines"), { list = traffic.names(p.lines) })
 		end
@@ -961,7 +966,7 @@ local function register()
 		end
 		-- the way back, beside the line's last stop
 		local last = ed.line and m[1] == "SEGMENT" and settings.return_trip() and advice.one_way(ed)
-		if last and ed.stops[last].group == group then
+		if last and not hint.loop and ed.stops[last].group == group then
 			local here = false
 			for _, p in ipairs(drawn) do
 				here = here or (p.station == ed.stops[last].station and p.terminal == ed.stops[last].terminal)

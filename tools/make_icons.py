@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draws the buttons' small white icons: epc_check, epc_passenger, epc_cargo, epc_undo, epc_return, epc_star,
 epc_warning, epc_line (@2x.tga, 64 x 64, white with
-alpha; the style colors them). Dev only, not shipped. Needs Pillow.
+alpha, the warning in color; the style colors them). Dev only, not shipped. Needs Pillow.
 Usage: python3 tools/make_icons.py [preview.png]"""
 import math
 import struct
@@ -42,11 +42,12 @@ def undo(d):
 
 
 def back(d):
-    # there and back: an arrow to the right over an arrow to the left
-    d.rectangle(s(6, 17, 42, 25), fill=255)
-    d.polygon(s(38, 6, 38, 36, 59, 21), fill=255)
-    d.rectangle(s(22, 41, 58, 49), fill=255)
-    d.polygon(s(26, 30, 26, 60, 5, 45), fill=255)
+    # a U-turn: from a stop, round and back
+    d.line(s(10, 18, 40, 18), fill=255, width=8 * SS)
+    d.arc(s(24, 14, 56, 50), 270, 90, fill=255, width=8 * SS)
+    d.line(s(24, 46, 40, 46), fill=255, width=8 * SS)
+    d.polygon(s(27, 30, 27, 62, 5, 46), fill=255)
+    d.ellipse(s(2, 9, 20, 27), fill=255)
 
 
 def star(d):
@@ -58,9 +59,12 @@ def star(d):
 
 
 def warning(d):
-    d.polygon(s(32, 4, 62, 58, 2, 58), fill=255)
-    d.rounded_rectangle(s(28, 22, 36, 42), radius=3 * SS, fill=0)
-    d.ellipse(s(28, 45, 36, 53), fill=0)
+    # in its own colors, unlike the others: red with a white edge, so it shows on any line color
+    white, red = (255, 255, 255, 255), (214, 32, 32, 255)
+    d.polygon(s(32, 1, 64, 61, 0, 61), fill=white)
+    d.polygon(s(32, 11, 55, 56, 9, 56), fill=red)
+    d.rounded_rectangle(s(28, 25, 36, 42), radius=3 * SS, fill=white)
+    d.ellipse(s(28, 45, 36, 53), fill=white)
 
 
 def line(d):
@@ -74,20 +78,25 @@ def line(d):
 tiles = []
 for name, draw in {"check": check, "passenger": passenger, "cargo": cargo, "undo": undo, "return": back, "star": star,
                    "warning": warning, "line": line}.items():
-    image = Image.new("L", (N * SS, N * SS), 0)
-    draw(ImageDraw.Draw(image))
-    alpha = image.resize((N, N), Image.LANCZOS)
+    if name == "warning":
+        image = Image.new("RGBA", (N * SS, N * SS), (255, 255, 255, 0))
+        draw(ImageDraw.Draw(image))
+        image = image.resize((N, N), Image.LANCZOS)
+    else:
+        mask = Image.new("L", (N * SS, N * SS), 0)
+        draw(ImageDraw.Draw(mask))
+        image = Image.new("RGBA", (N, N), "white")
+        image.putalpha(mask.resize((N, N), Image.LANCZOS))
     # TGA: uncompressed true color, 32 bit, top-left origin, BGRA
     header = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, N, N, 32, 0x28)
-    body = b"".join(bytes((255, 255, 255, a)) for a in alpha.tobytes())
+    body = image.tobytes("raw", "BGRA")
     (OUT / f"epc_{name}@2x.tga").write_bytes(header + body)
-    tiles.append(alpha)
+    tiles.append(image)
 
 if len(sys.argv) > 1:
     preview = Image.new("RGB", (len(tiles) * 100, 100), (79, 89, 99))
-    for i, alpha in enumerate(tiles):
-        white = Image.new("RGB", (N, N), "white")
-        preview.paste(white, (i * 100 + 4, 18), alpha)
-        small = alpha.resize((22, 22), Image.LANCZOS)
-        preview.paste(white.resize((22, 22)), (i * 100 + 74, 39), small)
+    for i, icon in enumerate(tiles):
+        preview.paste(icon, (i * 100 + 4, 18), icon)
+        small = icon.resize((22, 22), Image.LANCZOS)
+        preview.paste(small, (i * 100 + 74, 39), small)
     preview.save(sys.argv[1])
