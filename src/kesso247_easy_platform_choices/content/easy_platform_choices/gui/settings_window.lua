@@ -1,7 +1,7 @@
 --- The settings window (the toolbar button opens it): the settings in groups, a row for each with its values as
 -- buttons. Each row's buttons fill the same width, so they line up at both sides. A click applies at once;
--- settings.step keeps it in the save. What a setting does is in its tooltip. A second tab, Help, says what each click
--- and icon on the map does.
+-- settings.step keeps it in the save. What a setting does is under its name, with more in its tooltip. A second
+-- tab, Help, says what each click and icon on the map does.
 --
 -- What the game does with sizes and alignment (learned in Line Name Studio): a layout ignores a size, a Component
 -- keeps it; an inline style has no gravity, so layouts carry classes (settings_window.css.lua).
@@ -26,6 +26,8 @@ local BUTTON_GAP = 4
 local MIN_BUTTON = 116 -- of a row with three values, all in
 
 local LABEL_GAP = 24
+local MIN_LABEL = 520 -- room for the help under a setting's name
+local SMALL = 0.9 -- small text's width beside body text's, on the safe side (about 6/7 in the game)
 
 -- the Help tab's rows: { label (a strings.json key), plain (a fixed text) or image (and its color), text, on (a
 -- function: false when the player switched it off) }
@@ -52,12 +54,12 @@ local HELP = {
 local is_open, nonce = false, 0
 local Window
 
-local function text(value, color, tooltip, width)
+local function text(value, color, tooltip, width, class)
 	local style = { color = color }
 	if width then style.size, style.maxSize = { width, -1 }, { width, -1 } end
 	return builtin.TextView{
 		text = value,
-		meta = { class = "font-scale-body", styleSheet = styleutil.makeStyle(style), tooltip = tooltip },
+		meta = { class = class or "font-scale-body", styleSheet = styleutil.makeStyle(style), tooltip = tooltip },
 	}
 end
 
@@ -65,8 +67,8 @@ local function gap(w, h)
 	return builtin.TextView{ text = "", meta = { styleSheet = styleutil.makeStyle{ size = { w, h }, maxSize = { w, h } } } }
 end
 
--- About how wide a text is, on the safe side (the game can't be asked): by letters, wider ones for Cyrillic
--- and accents (2 bytes in UTF-8) and for Chinese, Japanese and Korean (3 bytes).
+-- About how wide a text is, on the safe side (the game can't be asked, and its Lua has no utf8 library): by
+-- letters, wider ones for Cyrillic and accents (2 bytes in UTF-8) and for Chinese, Japanese and Korean (3 bytes).
 local function width_of(value)
 	local width = 0
 	for i = 1, #value do
@@ -76,6 +78,53 @@ local function width_of(value)
 	return math.ceil(width)
 end
 window.width_of = width_of
+
+local function set_of(marks)
+	local set = {}
+	for mark in marks:gmatch("%S+") do set[mark] = true end
+	return set
+end
+-- marks that never start a line, and marks that never end one
+local CLOSING = set_of("。 、 ， ： ； ！ ？ 」 』 ” ） 》 . , : ; ! ? ) ー "
+	.. "っ ゃ ゅ ょ ッ ャ ュ ョ ァ ィ ゥ ェ ォ")
+local OPENING = set_of("「 『 “ （ 《 (")
+
+-- the parts of a word that a line may break between: for Chinese and Japanese (3 bytes, first byte 227 to 233)
+-- each character, with Latin text and numbers inside kept whole; any other word is one part
+local function parts_of(word)
+	if not word:find("[\227-\233]") then return { word } end
+	local parts, latin, glue = {}, false, false
+	for char in word:gmatch("[^\128-\191][\128-\191]*") do
+		local is_latin = #char < 3
+		if #parts > 0 and (glue or CLOSING[char] or (latin and is_latin)) then
+			parts[#parts] = parts[#parts] .. char
+		else
+			parts[#parts + 1] = char
+		end
+		glue, latin = OPENING[char] or false, is_latin
+	end
+	return parts
+end
+
+--- Splits a text into lines about `width` wide, since the game's TextViews don't wrap: at spaces, and between
+-- Chinese and Japanese characters, which have no spaces.
+local function wrap(value, width)
+	local lines, line = {}, ""
+	for word in value:gmatch("%S+") do
+		for i, part in ipairs(parts_of(word)) do
+			local longer = line .. (i == 1 and line ~= "" and " " or "") .. part
+			if line ~= "" and width_of(longer) > width then
+				lines[#lines + 1] = line
+				line = part
+			else
+				line = longer
+			end
+		end
+	end
+	lines[#lines + 1] = line
+	return table.concat(lines, "\n")
+end
+window.wrap = wrap
 
 -- a click's name without the colon the map's tooltips end it with
 local function name_of(item)
@@ -90,7 +139,7 @@ end
 -- the widths the rows use in the game's language: { label, buttons } for the settings and { name, text } for the
 -- help. Both kinds of row are equally wide, so the window keeps its size from tab to tab.
 local function measure()
-	local label, button = 0, MIN_BUTTON
+	local label, button = MIN_LABEL, MIN_BUTTON
 	for _i, group in ipairs(settings.groups()) do
 		for _j, setting in ipairs(group.settings) do
 			label = math.max(label, width_of(_(setting.name)))
@@ -110,7 +159,7 @@ local function measure()
 		end
 	end
 	local total = math.max(label + buttons, name + help)
-	return { label = total - buttons, buttons = buttons, name = name, text = total - name }
+	return { label = total - buttons, buttons = buttons, name = name, text = total - name, row = total + LABEL_GAP }
 end
 
 -- a block with a padding (a layout has none); padding = { top, right, bottom, left }
@@ -127,7 +176,13 @@ end
 
 local function row(setting, widths, changed)
 	local tooltip = _(setting.description)
-	local children = { text(_(setting.name), WHITE, tooltip, widths.label), gap(LABEL_GAP, 1) }
+	local children = {
+		vertical({
+			text(_(setting.name), WHITE, tooltip, widths.label),
+			text(wrap(_(setting.help), widths.label / SMALL), MUTED, tooltip, widths.label, "font-scale-small"),
+		}),
+		gap(LABEL_GAP, 1),
+	}
 	local now, count = settings.current(setting.key), #setting.options
 	local width = (widths.buttons - (count - 1) * BUTTON_GAP) / count - BUTTON_EXTRA
 	for i, option in ipairs(setting.options) do
@@ -168,9 +223,9 @@ local function help_row(item, widths)
 		meta = { class = "epc-set-row" } }, STRIP)
 end
 
--- a line of text, then the groups: a heading and the rows make_row(item) draws
-local function page(intro, groups, items, make_row)
-	local rows = { text(_(intro), MUTED) }
+-- a line of text (at most `width` wide), then the groups: a heading and the rows make_row(item) draws
+local function page(intro, width, groups, items, make_row)
+	local rows = { text(wrap(_(intro), width), MUTED) }
 	for _i, group in ipairs(groups) do
 		rows[#rows + 1] = gap(1, 14)
 		rows[#rows + 1] = text(_(group.name), AMBER)
@@ -206,9 +261,9 @@ local Content = react.RegisterRecipe("Kesso247EasyPlatformChoicesSettings", func
 			} }
 		local body
 		if show_help then
-			body = page("epc_help_intro", HELP, "rows", function(item) return help_row(item, widths) end)
+			body = page("epc_help_intro", widths.row, HELP, "rows", function(item) return help_row(item, widths) end)
 		else
-			body = page("epc_ms_hint", settings.groups(), "settings", function(setting)
+			body = page("epc_ms_hint", widths.row, settings.groups(), "settings", function(setting)
 				return row(setting, widths, function() version:set(version:old() + 1) end)
 			end)
 		end

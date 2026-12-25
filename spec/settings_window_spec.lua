@@ -56,15 +56,18 @@ local function rows(node)
 	local out = { count = 0 }
 	for _i, strip in ipairs(page(node)) do
 		if strip.kind == "Component" then
-			local r = { buttons = {}, width = 0 }
-			for _j, c in ipairs(strip.layout.children) do
+			local cells = strip.layout.children
+			local name, help = cells[1].children[1], cells[1].children[2]
+			local r = { buttons = {}, width = name.meta.styleSheet.size[1], help = help }
+			for j = 2, #cells do
+				local c = cells[j]
 				r.width = r.width + c.meta.styleSheet.size[1]
 				if c.kind == "Button" then
 					r.buttons[#r.buttons + 1] = c
 					r.width = r.width + 16 -- what the game adds to a button
 				end
 			end
-			out[strip.layout.children[1].text] = r
+			out[name.text] = r
 			out.count = out.count + 1
 		end
 	end
@@ -129,6 +132,9 @@ describe("the settings window", function()
 		assert.are.equal("epc_ms_on", chosen(list.epc_ms_ctrl))
 		assert.are.equal("epc_ms_all_same", chosen(list.epc_ms_all))
 		assert.are.equal("epc_ms_off", chosen(list.epc_ms_hide))
+		assert.are.equal("epc_ms_ctrl_help", list.epc_ms_ctrl.help.text)
+		assert.are.equal("font-scale-small", list.epc_ms_ctrl.help.meta.class)
+		assert.are.equal("epc_ms_ctrl_desc", list.epc_ms_ctrl.help.meta.tooltip)
 		list.epc_ms_ctrl.buttons[1].onClick() -- Off
 		assert.is_true(instance.dirty)
 		assert.is_false(settings.modifiers().ctrl)
@@ -174,6 +180,13 @@ describe("the settings window", function()
 					if name ~= "count" then
 						width = width or r.width
 						assert.are.equal(width, r.width)
+						-- every line of the explanation fits under the name (small text: 0.9 of body text)
+						local room, lines = r.help.meta.styleSheet.size[1], 0
+						for line in r.help.text:gmatch("[^\n]+") do
+							lines = lines + 1
+							assert.is_true(window.width_of(line) * 0.9 <= room + 1, lang .. " " .. line)
+						end
+						assert.is_true(lines <= 4, lang .. " " .. name .. ": " .. lines .. " lines")
 						for _i, b in ipairs(r.buttons) do
 							assert.is_true(b.meta.styleSheet.size[1] >= window.width_of(b.content.text), lang .. " " .. b.content.text)
 						end
@@ -196,6 +209,33 @@ describe("the settings window", function()
 			end)
 			_ = keep -- luacheck: ignore 121
 			assert.is_true(ok, lang .. ": " .. tostring(err))
+		end
+	end)
+
+	it("breaks lines at spaces, and between Chinese or Japanese characters", function()
+		local wrap = load_mod("settings_window").wrap
+		assert.are.equal("one two\nthree", wrap("one two three", 60))
+		assert.are.equal("Größe\nändern", wrap("Größe ändern", 60)) -- never inside a word with accents
+		assert.are.equal("설정을\n바꾸면", wrap("설정을 바꾸면", 60)) -- Korean has spaces
+		assert.are.equal("单击站台\n按钮后", wrap("单击站台按钮后", 60))
+		assert.are.equal("单击站\n台。按钮", wrap("单击站台。按钮", 57)) -- no line starts with a full stop
+		assert.are.equal("记录在\n（stdout.txt）中", wrap("记录在（stdout.txt）中", 130)) -- a file name stays whole
+	end)
+
+	it("explains each value of a setting with three, by the names on its buttons", function()
+		local settings = load_mod("settings")
+		for lang, texts in pairs(require("json").read("src/" .. OWN .. "/strings.json")) do
+			for _i, group in ipairs(settings.groups()) do
+				for _j, setting in ipairs(group.settings) do
+					assert.is_true(texts[setting.help] ~= texts[setting.name])
+					if #setting.options == 3 then
+						for _k, option in ipairs(setting.options) do
+							assert.is_truthy(texts[setting.help]:find(texts[option.label], 1, true),
+								lang .. " " .. setting.help .. " lacks " .. texts[option.label])
+						end
+					end
+				end
+			end
 		end
 	end)
 end)

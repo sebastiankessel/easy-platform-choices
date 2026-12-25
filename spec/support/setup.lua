@@ -7,6 +7,9 @@ MOD_ID = "kesso247_easy_platform_choices"
 local CONTENT = "src/" .. MOD_ID .. "/content"
 
 local fake_react = require("fake_react")
+require("json") -- uses utf8, so it loads first
+-- the game's Lua has no utf8 library, so the mod must not need it
+utf8 = nil -- luacheck: ignore 121
 
 -- Game modules a spec provides ("::/gui/main/cargo_util.tl" -> table); others answer fake_react.any().
 GAME_MODULES = {}
