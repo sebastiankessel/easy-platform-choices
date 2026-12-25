@@ -239,3 +239,68 @@ describe("the settings window", function()
 		end
 	end)
 end)
+
+describe("with K247 Control Panel", function()
+	local PANEL = "kesso247_control_panel"
+	local function hub() return fake.react.k247ControlPanel end
+	local function button()
+		local instance = fake.mount(require(P .. "toolbar.script.lua").ModButton)
+		return instance, instance.render()
+	end
+	before_each(setup)
+
+	it("hands over every setting, and a change there is the mod's own", function()
+		local settings = load_mod("settings")
+		button()
+		local page = hub().pages[OWN]
+		local seen = {}
+		for _i, group in ipairs(page.groups()) do
+			assert.are.equal("string", type(group.name))
+			for _j, setting in ipairs(group.settings) do
+				seen[#seen + 1] = setting.key
+				local now = setting.get()
+				for _k, option in ipairs(setting.options) do
+					setting.set(option.value)
+					assert.are.equal(option.value, settings.current(setting.key))
+				end
+				setting.set(now)
+			end
+		end
+		assert.are.equal(11, #seen)
+	end)
+	it("hands over the Help tab, with what is switched off", function()
+		local settings = load_mod("settings")
+		button()
+		settings.switch("epc_shift", 2)
+		local count, off = 0, 0
+		for _i, group in ipairs(hub().pages[OWN].help().groups) do
+			for _j, item in ipairs(group.rows) do
+				count = count + 1
+				if item.off then off = off + 1 end
+				assert.is_truthy(item.image or item.label ~= "")
+			end
+		end
+		assert.are.equal(13, count)
+		assert.are.equal(1, off)
+	end)
+	it("hides its button while the panel runs, and still keeps the settings", function()
+		mock.mod_params({ [OWN] = {}, [PANEL] = {} })
+		local settings = load_mod("settings")
+		local instance, node = button()
+		assert.are.equal(0, #node.children) -- the panel is installed: no flash
+		hub().panel = { api = 1, ready = true, hide_icons = function() return true end }
+		instance.step()
+		assert.are.equal("large", settings.size())
+		settings.switch("epc_undo", 2)
+		instance.step()
+		assert.are.equal("epc_undo=2;epc_size=3", saved.switches)
+		assert.are.equal(0, #instance.render().children)
+		hub().panel.failed = true
+		instance.step()
+		assert.are.equal(1, #instance.render().children)
+	end)
+	it("keeps its button without the panel", function()
+		local _i, node = button()
+		assert.are.equal(1, #node.children)
+	end)
+end)

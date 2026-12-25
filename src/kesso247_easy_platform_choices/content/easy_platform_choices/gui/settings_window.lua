@@ -136,6 +136,21 @@ local function help_text(item)
 	return _(item.text), WHITE
 end
 
+--- The Help tab for K247 Control Panel's page of this mod (k247_client.lua says how it looks).
+function window.help()
+	local groups = {}
+	for i, group in ipairs(HELP) do
+		local rows = {}
+		for j, item in ipairs(group.rows) do
+			local value, color = help_text(item)
+			rows[j] = { text = value, off = color == MUTED, image = item.image and P .. item.image, color = item.color,
+				label = not item.image and name_of(item) or nil }
+		end
+		groups[i] = { name = _(group.name), rows = rows }
+	end
+	return { intro = _("epc_help_intro"), groups = groups }
+end
+
 -- the widths the rows use in the game's language: { label, buttons } for the settings and { name, text } for the
 -- help. Both kinds of row are equally wide, so the window keeps its size from tab to tab.
 local function measure()
