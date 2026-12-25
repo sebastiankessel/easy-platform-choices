@@ -35,26 +35,32 @@ local function setup()
 			windows.removed = windows.removed + 1
 		end,
 	}
+	api.type = { Vec4f = { new = function(...) return { ... } end } }
 	GAME_MODULES = {}
 	GAME_MODULES["::/gui/main/react.lua"] = fake.react
 	GAME_MODULES["::/gui/main/builtin.lua"] = { BoxLayout = made("BoxLayout"), Button = made("Button"),
-		TextView = made("TextView"), ImageView = made("ImageView"), Window = made("Window"),
+		TextView = made("TextView"), Component = made("Component"), ImageView = made("ImageView"), Window = made("Window"),
 		type = { Orientation = { Horizontal = "h", Vertical = "v" }, ImageViewScaling = {} } }
 	GAME_MODULES["::/gui/main/styleutil.tl"] = { makeStyle = function(t) return t end }
 	GAME_MODULES["::/gui/main/main_mod_button_area.tl"] = { MainModButtonAreaExtension = "area" }
 	GAME_MODULES["::/gui/main/game_react_globals.tl"] = { getDefaultWindowApi = function() return windows.api end }
 end
 
--- the setting rows of the window's content, as { label, buttons }
+-- the setting rows of the window's content by the setting's name: { buttons, width }
 local function rows(node)
-	local out = {}
-	for _i, child in ipairs(node.children) do
-		if child.kind == "BoxLayout" then
-			local r = { label = child.children[1].text, buttons = {} }
-			for _j, c in ipairs(child.children) do
-				if c.kind == "Button" then r.buttons[#r.buttons + 1] = c end
+	local out = { count = 0 }
+	for _i, strip in ipairs(node.children[1].layout.children) do
+		if strip.kind == "Component" then
+			local r = { buttons = {}, width = 0 }
+			for _j, c in ipairs(strip.layout.children) do
+				r.width = r.width + c.meta.styleSheet.size[1]
+				if c.kind == "Button" then
+					r.buttons[#r.buttons + 1] = c
+					r.width = r.width + 16 -- what the game adds to a button
+				end
 			end
-			out[#out + 1] = r
+			out[strip.layout.children[1].text] = r
+			out.count = out.count + 1
 		end
 	end
 	return out
@@ -114,15 +120,38 @@ describe("the settings window", function()
 		local settings = load_mod("settings")
 		local instance = fake.mount(load_mod("settings_window").Content)
 		local list = rows(instance.render())
-		assert.are.equal(#settings.list(), #list)
-		assert.are.equal("epc_ms_on", chosen(list[1]))
-		assert.are.equal("epc_ms_all_same", chosen(list[4]))
-		assert.are.equal("epc_ms_off", chosen(list[8]))
-		list[1].buttons[1].onClick() -- Off
+		assert.are.equal(11, list.count)
+		assert.are.equal("epc_ms_on", chosen(list.epc_ms_ctrl))
+		assert.are.equal("epc_ms_all_same", chosen(list.epc_ms_all))
+		assert.are.equal("epc_ms_off", chosen(list.epc_ms_hide))
+		list.epc_ms_ctrl.buttons[1].onClick() -- Off
 		assert.is_true(instance.dirty)
 		assert.is_false(settings.modifiers().ctrl)
-		assert.are.equal("epc_ms_off", chosen(rows(instance.render())[1]))
-		list[8].buttons[2].onClick() -- On
+		assert.are.equal("epc_ms_off", chosen(rows(instance.render()).epc_ms_ctrl))
+		list.epc_ms_hide.buttons[2].onClick() -- On
 		assert.is_true(settings.hide_unusable())
+	end)
+
+	it("has rows of one width in every language, with room for each text", function()
+		local strings = require("json").read("src/" .. OWN .. "/strings.json")
+		local window = load_mod("settings_window")
+		local keep = _
+		for lang, texts in pairs(strings) do
+			_ = function(key) return texts[key] or key end -- luacheck: ignore 121
+			local ok, err = pcall(function()
+				local width
+				for name, r in pairs(rows(fake.mount(window.Content).render())) do
+					if name ~= "count" then
+						width = width or r.width
+						assert.are.equal(width, r.width)
+						for _i, b in ipairs(r.buttons) do
+							assert.is_true(b.meta.styleSheet.size[1] >= window.width_of(b.content.text), lang .. " " .. b.content.text)
+						end
+					end
+				end
+			end)
+			_ = keep -- luacheck: ignore 121
+			assert.is_true(ok, lang .. ": " .. tostring(err))
+		end
 	end)
 end)

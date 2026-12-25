@@ -191,25 +191,33 @@ local function choice(key, name, description, labels)
 	return { key = key, name = name, description = description, options = options }
 end
 
-local LIST = {
-	toggle("epc_ctrl", "epc_ms_ctrl", "epc_ms_ctrl_desc", 1),
-	toggle("epc_shift", "epc_ms_shift", "epc_ms_shift_desc", 1),
-	toggle("epc_before", "epc_ms_before", "epc_ms_before_desc", 1),
-	choice("epc_all", "epc_ms_all", "epc_ms_all_desc", { "epc_ms_off", "epc_ms_all_same", "epc_ms_all_every" }),
-	toggle("epc_undo", "epc_ms_undo", "epc_ms_undo_desc", 1),
-	choice("epc_track_side", "epc_ms_side", "epc_ms_side_desc",
-		{ "epc_ms_off", "epc_ms_side_right", "epc_ms_side_left" }),
-	toggle("epc_goods", "epc_ms_goods", "epc_ms_goods_desc", 1),
-	toggle("epc_hide", "epc_ms_hide", "epc_ms_hide_desc", 2),
-	choice("epc_size", "epc_ms_size", "epc_ms_size_desc",
-		{ "epc_ms_size_small", "epc_ms_size_normal", "epc_ms_size_large" }),
-	toggle("epc_symbols", "epc_ms_symbols", "epc_ms_symbols_desc", 2),
-	toggle("epc_debug", "epc_ms_debug", "epc_ms_debug_desc", 2),
+local GROUPS = {
+	{ name = "epc_ms_group_clicks", settings = {
+		toggle("epc_ctrl", "epc_ms_ctrl", "epc_ms_ctrl_desc", 1),
+		toggle("epc_shift", "epc_ms_shift", "epc_ms_shift_desc", 1),
+		toggle("epc_before", "epc_ms_before", "epc_ms_before_desc", 1),
+	} },
+	{ name = "epc_ms_group_extra", settings = {
+		choice("epc_all", "epc_ms_all", "epc_ms_all_desc", { "epc_ms_off", "epc_ms_all_same", "epc_ms_all_every" }),
+		toggle("epc_undo", "epc_ms_undo", "epc_ms_undo_desc", 1),
+	} },
+	{ name = "epc_ms_group_look", settings = {
+		choice("epc_size", "epc_ms_size", "epc_ms_size_desc",
+			{ "epc_ms_size_small", "epc_ms_size_normal", "epc_ms_size_large" }),
+		choice("epc_track_side", "epc_ms_side", "epc_ms_side_desc",
+			{ "epc_ms_off", "epc_ms_side_right", "epc_ms_side_left" }),
+		toggle("epc_goods", "epc_ms_goods", "epc_ms_goods_desc", 1),
+		toggle("epc_hide", "epc_ms_hide", "epc_ms_hide_desc", 2),
+		toggle("epc_symbols", "epc_ms_symbols", "epc_ms_symbols_desc", 2),
+	} },
+	{ name = "epc_ms_group_problem", settings = {
+		toggle("epc_debug", "epc_ms_debug", "epc_ms_debug_desc", 2),
+	} },
 }
 
---- The window's settings, in order: { key, name, description, options = { { value, label } } }; the texts are
--- strings.json keys.
-function settings.list() return LIST end
+--- The window's settings in groups, in order: { name, settings = { { key, name, description,
+-- options = { { value, label } } } } }; the texts are strings.json keys.
+function settings.groups() return GROUPS end
 
 --- Forgets the params read, so the next question reads them again.
 function settings.reset()
