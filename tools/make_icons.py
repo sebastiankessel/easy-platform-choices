@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Draws the buttons' small white icons: epc_check, epc_passenger, epc_cargo, epc_undo (@2x.tga, 64 x 64, white with
+"""Draws the buttons' small white icons: epc_check, epc_passenger, epc_cargo, epc_undo, epc_return, epc_star,
+epc_warning, epc_line (@2x.tga, 64 x 64, white with
 alpha; the style colors them). Dev only, not shipped. Needs Pillow.
 Usage: python3 tools/make_icons.py [preview.png]"""
+import math
 import struct
 import sys
 from pathlib import Path
@@ -39,8 +41,39 @@ def undo(d):
     d.polygon(s(6, 12, 10, 37, 33, 27), fill=255)
 
 
+def back(d):
+    # there and back: an arrow to the right over an arrow to the left
+    d.rectangle(s(6, 17, 42, 25), fill=255)
+    d.polygon(s(38, 6, 38, 36, 59, 21), fill=255)
+    d.rectangle(s(22, 41, 58, 49), fill=255)
+    d.polygon(s(26, 30, 26, 60, 5, 45), fill=255)
+
+
+def star(d):
+    points = []
+    for i in range(10):
+        r, a = (30 if i % 2 == 0 else 12.5), math.radians(-90 + 36 * i)
+        points += [32 + r * math.cos(a), 34 + r * math.sin(a)]
+    d.polygon(s(*points), fill=255)
+
+
+def warning(d):
+    d.polygon(s(32, 4, 62, 58, 2, 58), fill=255)
+    d.rounded_rectangle(s(28, 22, 36, 42), radius=3 * SS, fill=0)
+    d.ellipse(s(28, 45, 36, 53), fill=0)
+
+
+def line(d):
+    # two stops joined by a line
+    d.line(s(16, 48, 48, 16), fill=255, width=9 * SS)
+    for x, y in ((14, 50), (50, 14)):
+        d.ellipse(s(x - 12, y - 12, x + 12, y + 12), fill=255)
+        d.ellipse(s(x - 5, y - 5, x + 5, y + 5), fill=0)
+
+
 tiles = []
-for name, draw in {"check": check, "passenger": passenger, "cargo": cargo, "undo": undo}.items():
+for name, draw in {"check": check, "passenger": passenger, "cargo": cargo, "undo": undo, "return": back, "star": star,
+                   "warning": warning, "line": line}.items():
     image = Image.new("L", (N * SS, N * SS), 0)
     draw(ImageDraw.Draw(image))
     alpha = image.resize((N, N), Image.LANCZOS)

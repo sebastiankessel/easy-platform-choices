@@ -40,6 +40,16 @@ function line.add_alternatives(entity, n, add)
 	line.restore(entity, lu.createLineComponentFromReactLine(entity, react_line))
 end
 
+--- Adds stops at the end of the line in one update, as the game's own addStop adds one (manager_window.tl): details =
+-- a list of actions.details.
+function line.append_stops(entity, details)
+	local lu = line_util()
+	local react_line = lu.getReactLineFromGameState(entity)
+	for _, d in ipairs(details) do react_line.path[#react_line.path + 1] = lu.makeNewStop(d) end
+	lu.autoLoadConfig(react_line)
+	line.restore(entity, lu.createLineComponentFromReactLine(entity, react_line))
+end
+
 local function add_list(parts, values)
 	for _, v in ipairs(values or {}) do parts[#parts + 1] = tostring(v) end
 end

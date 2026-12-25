@@ -128,7 +128,7 @@ describe("the settings window", function()
 		local settings = load_mod("settings")
 		local instance = fake.mount(load_mod("settings_window").Content)
 		local list = rows(instance.render())
-		assert.are.equal(11, list.count)
+		assert.are.equal(15, list.count)
 		assert.are.equal("epc_ms_on", chosen(list.epc_ms_ctrl))
 		assert.are.equal("epc_ms_all_same", chosen(list.epc_ms_all))
 		assert.are.equal("epc_ms_off", chosen(list.epc_ms_hide))
@@ -158,14 +158,14 @@ describe("the settings window", function()
 			return out, count
 		end
 		local help, count = texts()
-		assert.are.equal(13, count)
+		assert.are.equal(17, count)
 		assert.are.equal("epc_tip_shift", help.epc_help_shift.text)
 		local image = help.epc_help_arrow.children[1].path
 		read_file("src/" .. OWN .. "/content" .. image:match("::(.*)%.tga$") .. "@2x.tga")
 		settings.switch("epc_shift", 2)
 		assert.is_truthy(texts()["epc_help_shift (epc_ms_off)"])
 		tab(instance.render(), 1).onClick()
-		assert.are.equal(11, rows(instance.render()).count)
+		assert.are.equal(15, rows(instance.render()).count)
 	end)
 
 	it("has rows of one width in every language, with room for each text", function()
@@ -266,7 +266,7 @@ describe("with K247 Control Panel", function()
 				setting.set(now)
 			end
 		end
-		assert.are.equal(11, #seen)
+		assert.are.equal(15, #seen)
 	end)
 	it("hands over the Help tab, with what is switched off", function()
 		local settings = load_mod("settings")
@@ -280,7 +280,7 @@ describe("with K247 Control Panel", function()
 				assert.is_truthy(item.image or item.label ~= "")
 			end
 		end
-		assert.are.equal(13, count)
+		assert.are.equal(17, count)
 		assert.are.equal(1, off)
 	end)
 	it("hides its button while the panel runs, and still keeps the settings", function()

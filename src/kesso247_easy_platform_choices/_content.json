@@ -2,6 +2,7 @@
     "archives": null,
     "files": [
         "easy_platform_choices/gui/actions.lua",
+        "easy_platform_choices/gui/advice.lua",
         "easy_platform_choices/gui/buttons.css.lua",
         "easy_platform_choices/gui/buttons.lua",
         "easy_platform_choices/gui/editor.lua",
@@ -10,11 +11,15 @@
         "easy_platform_choices/gui/epc_cargo@2x.tga",
         "easy_platform_choices/gui/epc_check@2x.tga",
         "easy_platform_choices/gui/epc_frame@2x.tga",
+        "easy_platform_choices/gui/epc_line@2x.tga",
         "easy_platform_choices/gui/epc_no_entry@2x.tga",
         "easy_platform_choices/gui/epc_passenger@2x.tga",
+        "easy_platform_choices/gui/epc_return@2x.tga",
         "easy_platform_choices/gui/epc_square@2x.tga",
+        "easy_platform_choices/gui/epc_star@2x.tga",
         "easy_platform_choices/gui/epc_toolbar@2x.tga",
         "easy_platform_choices/gui/epc_undo@2x.tga",
+        "easy_platform_choices/gui/epc_warning@2x.tga",
         "easy_platform_choices/gui/history.lua",
         "easy_platform_choices/gui/install.lua",
         "easy_platform_choices/gui/install.res.lua",
@@ -29,6 +34,7 @@
         "easy_platform_choices/gui/settings_window.css.lua",
         "easy_platform_choices/gui/settings_window.lua",
         "easy_platform_choices/gui/toolbar.res.lua",
-        "easy_platform_choices/gui/toolbar.script.lua"
+        "easy_platform_choices/gui/toolbar.script.lua",
+        "easy_platform_choices/gui/traffic.lua"
     ]
 }
