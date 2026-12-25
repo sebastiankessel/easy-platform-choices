@@ -28,6 +28,7 @@
         "easy_platform_choices/gui/settings.lua",
         "easy_platform_choices/gui/settings_window.css.lua",
         "easy_platform_choices/gui/settings_window.lua",
+        "easy_platform_choices/gui/text_width.lua",
         "easy_platform_choices/gui/toolbar.res.lua",
         "easy_platform_choices/gui/toolbar.script.lua"
     ]

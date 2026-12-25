@@ -15,6 +15,9 @@ local globals = req("::/gui/main/game_react_globals.tl")
 local log = require(P .. "log.lua")
 local settings = require(P .. "settings.lua")
 
+local text_width = require(P .. "text_width.lua")
+local width_of = text_width.of
+
 local window = {}
 
 window.ID = "kesso247-epc-window" -- also in settings_window.css.lua
@@ -26,8 +29,7 @@ local BUTTON_GAP = 4
 local MIN_BUTTON = 116 -- of a row with three values, all in
 
 local LABEL_GAP = 24
-local MIN_LABEL = 520 -- room for the help under a setting's name
-local SMALL = 0.9 -- small text's width beside body text's, on the safe side (about 6/7 in the game)
+local MIN_LABEL = 520 -- room for the help under a setting's name; both grow with the text size
 
 -- the Help tab's rows: { label (a strings.json key), plain (a fixed text) or image (and its color), text, on (a
 -- function: false when the player switched it off) }
@@ -54,12 +56,12 @@ local HELP = {
 local is_open, nonce = false, 0
 local Window
 
-local function text(value, color, tooltip, width, class)
+local function text(value, color, tooltip, width)
 	local style = { color = color }
 	if width then style.size, style.maxSize = { width, -1 }, { width, -1 } end
 	return builtin.TextView{
 		text = value,
-		meta = { class = class or "font-scale-body", styleSheet = styleutil.makeStyle(style), tooltip = tooltip },
+		meta = { class = "font-scale-body", styleSheet = styleutil.makeStyle(style), tooltip = tooltip },
 	}
 end
 
@@ -67,16 +69,6 @@ local function gap(w, h)
 	return builtin.TextView{ text = "", meta = { styleSheet = styleutil.makeStyle{ size = { w, h }, maxSize = { w, h } } } }
 end
 
--- About how wide a text is, on the safe side (the game can't be asked, and its Lua has no utf8 library): by
--- letters, wider ones for Cyrillic and accents (2 bytes in UTF-8) and for Chinese, Japanese and Korean (3 bytes).
-local function width_of(value)
-	local width = 0
-	for i = 1, #value do
-		local b = value:byte(i)
-		if b < 128 then width = width + 6.8 elseif b >= 224 then width = width + 14 elseif b >= 192 then width = width + 7.9 end
-	end
-	return math.ceil(width)
-end
 window.width_of = width_of
 
 local function set_of(marks)
@@ -154,7 +146,8 @@ end
 -- the widths the rows use in the game's language: { label, buttons } for the settings and { name, text } for the
 -- help. Both kinds of row are equally wide, so the window keeps its size from tab to tab.
 local function measure()
-	local label, button = MIN_LABEL, MIN_BUTTON
+	local scale = text_width.font_size() / 14
+	local label, button = math.ceil(MIN_LABEL * scale), math.ceil(MIN_BUTTON * scale)
 	for _i, group in ipairs(settings.groups()) do
 		for _j, setting in ipairs(group.settings) do
 			label = math.max(label, width_of(_(setting.name)))
@@ -194,7 +187,7 @@ local function row(setting, widths, changed)
 	local children = {
 		vertical({
 			text(_(setting.name), WHITE, tooltip, widths.label),
-			text(wrap(_(setting.help), widths.label / SMALL), MUTED, tooltip, widths.label, "font-scale-small"),
+			text(wrap(_(setting.help), widths.label), MUTED, tooltip, widths.label),
 		}),
 		gap(LABEL_GAP, 1),
 	}
