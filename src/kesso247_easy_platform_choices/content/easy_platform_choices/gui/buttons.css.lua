@@ -47,6 +47,8 @@ function data()
 			a(recipe .. "ImageView!epc-lead-" .. size, { size = { scaled(18, f), scaled(18, f) }, -- before the number
 				margin = { 0, 4, 0, 0 }, gravity = { 0.5, 0.5 } })
 			a(recipe .. "ImageView!epc-only-" .. size, { size = { scaled(20, f), scaled(20, f) }, gravity = { 0.5, 0.5 } })
+			a(recipe .. "ImageView!epc-loop-" .. size, { size = { scaled(28, f), scaled(28, f) }, -- the opposite loop
+				margin = { 0, 4, 0, 0 }, gravity = { 0.5, 0.5 } })
 			a(recipe .. "ImageView!epc-goods-" .. size, { size = { scaled(14, f), scaled(14, f) },
 				margin = { 0, 2, 0, 2 }, gravity = { 0.5, 0.5 } })
 			-- the other lines on the platform (v2.0): a small tag with its own background, so its color shows on any button

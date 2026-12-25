@@ -44,6 +44,7 @@ local HELP = {
 		{ plain = "+3 alt", text = "epc_help_all", on = function() return settings.alternatives() ~= nil end },
 		{ image = "epc_undo.tga", text = "epc_tip_undo", on = settings.undo },
 		{ image = "epc_return.tga", text = "epc_help_return", on = settings.return_trip },
+		{ image = "epc_loop_ccw.tga", text = "epc_help_opposite", on = settings.return_trip },
 	} },
 	{ name = "epc_help_icons", rows = {
 		{ image = "epc_star.tga", color = { 0.941, 0.722, 0.251, 1 }, text = "epc_help_star", on = settings.suggest },

@@ -19,6 +19,7 @@ local advice = require(P .. "advice.lua")
 local editor = require(P .. "editor.lua")
 local history = require(P .. "history.lua")
 local line = require(P .. "line.lua")
+local loops = require(P .. "k247_loop.lua")
 local log = require(P .. "log.lua")
 local look = require(P .. "look.lua")
 local platforms = require(P .. "platforms.lua")
@@ -38,6 +39,8 @@ local PASSENGER = "kesso247_easy_platform_choices::/easy_platform_choices/gui/ep
 local CARGO = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_cargo.tga"
 local UNDO = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_undo.tga"
 local RETURN = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_return.tga"
+local OPPOSITE = { cw = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_loop_cw.tga",
+	ccw = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_loop_ccw.tga" } -- by the way the new line goes
 local STAR = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_star.tga"
 local WARNING = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_warning.tga"
 local LINE_ICON = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_line.tga"
@@ -569,6 +572,55 @@ local function click_return(cp)
 	end
 end
 
+local function codes() return { cw = _("epc_loop_cw"), ccw = _("epc_loop_ccw") } end
+
+-- the station groups the line stops at, in its order
+local function groups_of(ed)
+	local out = {}
+	for _, s in ipairs(ed.stops) do if s then out[#out + 1] = s.group end end
+	return out
+end
+
+local hints = {} -- hints_of below
+
+-- the opposite-loop button: asks first (the game's own question, as before deleting a line), then makes a new line that
+-- goes round the other way (advice.opposite). The line being edited stays as it is, and stays open.
+local function click_opposite(cp)
+	pcall(function() cp.addStopHoveredStationRef:set(nil) end)
+	local ed = editor.snapshot(cp)
+	local direction = loops.of_line(ed.line)
+	local plan = direction and advice.opposite(ed, function(group) return platforms.list(group, ed) end)
+	if not plan then return end
+	local entity, code = ed.line, codes()[advice.OTHER[direction]]
+	local name = advice.opposite_name(name_of(entity), direction, codes())
+	local names, details = {}, {}
+	for i, p in ipairs(plan.stops) do names[i], details[i] = name_of(p.group), actions.details(p) end
+	local question = look.fill(_("epc_ask_opposite"), { direction = code, name = name, list = table.concat(names, " - ") })
+	if plan.same > 0 then question = question .. " " .. look.fill(_("epc_ask_opposite_same"), { count = plan.same }) end
+	local answered = false
+	cp.addFeedback(question, "Question", { acceptText = _("epc_ask_opposite_yes"), onAccept = function()
+		if answered then return end
+		answered = true
+		local ok, err = pcall(function()
+			for _, p in ipairs(plan.stops) do -- the question can stay open while a station is rebuilt
+				local now = buttons.refresh(p, ed)
+				if now == nil or now.entity ~= p.entity then error("a station changed") end
+			end
+			line.create(entity, name, details, plan.from, function(success)
+				hints = {}
+				screen_version = screen_version + 1
+				if settings.debug() then log.say("opposite loop: " .. (success and "created " or "refused ") .. name) end
+				if success then cp.addFeedback(look.fill(_("epc_msg_opposite"), { name = name }), nil, nil, 1)
+				else cp.addFeedback(_("epc_err_opposite"), "Error", nil, 1) end
+			end)
+		end)
+		if not ok then
+			log.once("opposite loop failed: " .. tostring(err))
+			cp.addFeedback(_("epc_err_opposite"), "Error", nil, 1)
+		end
+	end }, 2)
+end
+
 -- the undo button: the line as it was before the last click of ours, and that stop selected again
 local function click_undo(cp)
 	pcall(function() cp.addStopHoveredStationRef:set(nil) end)
@@ -629,7 +681,6 @@ end
 
 -- the star and the wrong-side warnings for a group's list (advice.lua), kept while the list and the stop the next
 -- click is about stay the same
-local hints = {}
 local function hints_of(group, ed, list)
 	local at = tostring(ed.selected) .. "|" .. tostring(ed.moving)
 	local hit = hints[group]
@@ -639,9 +690,11 @@ local function hints_of(group, ed, list)
 		if known[stop] == nil then known[stop] = platforms.position(stop) or false end
 		return known[stop] or nil
 	end
-	hit = { list = list, at = at, star = settings.suggest() and advice.suggest(ed, list, pos_of) or nil,
-		wrong = settings.facing() and advice.wrong_side(ed, list, pos_of) or {},
-		loop = settings.return_trip() and advice.is_loop(ed, pos_of) }
+	ed.loop = loops.of_line(ed.line)
+	local new = ed.loop and settings.return_trip() and advice.OTHER[ed.loop] or nil
+	if new and traffic.opposite(groups_of(ed), ed.line) then new = nil end -- the player has that line already
+	hit = { list = list, at = at, loop = ed.loop, opposite = new, star = settings.suggest() and advice.suggest(ed, list, pos_of) or nil,
+		wrong = settings.facing() and advice.wrong_side(ed, list, pos_of) or {} }
 	hints[group] = hit
 	return hit
 end
@@ -788,7 +841,7 @@ local function register()
 		return builtin.BoxLayout{}
 	end)
 
-	-- a button at the end of a row that isn't a platform: "+3 alt" (params.text) or undo (params.image). onClick(cp) runs
+	-- a button at the end of a row that isn't a platform: "+3 alt" (params.text) or undo (params.image), or both. onClick(cp) runs
 	-- on the main thread.
 	local Extra = react.RegisterRecipe("EpcRowButton", function(params)
 		local group, cp = params.group, params.cp
@@ -806,14 +859,17 @@ local function register()
 		local ok, node = pcall(function()
 			local size = params.size or "normal"
 			local fg = style{ color = { 1, 1, 1, 1 } }
-			local content = params.image and builtin.ImageView{ meta = { class = "epc-only-" .. size, styleSheet = fg },
+			local both = params.image and params.text
+			local picture = params.image and builtin.ImageView{ meta = { class = (both and "epc-loop-" or "epc-only-") .. size, styleSheet = fg },
 				path = params.image, scaling = builtin.type.ImageViewScaling.AutoFit }
-				or builtin.TextView{ meta = { class = "epc-extra-" .. size, styleSheet = fg }, text = params.text }
+			local label = params.text and builtin.TextView{ meta = { class = "epc-extra-" .. size, styleSheet = fg }, text = params.text }
 			return builtin.BoxLayout{ children = {
 				builtin.HudIconChildConfig{ selectorSupport = false, overrideSelectionDetails = true, item = builtin.Button{
 					meta = { tooltip = params.tooltip, class = "epc-btn, epc-btn-" .. size,
 						styleSheet = style{ backgroundColor1 = { 0.14, 0.19, 0.26, 0.94 }, borderColor = { 0, 0, 0, 0 } } },
-					content = builtin.BoxLayout{ meta = { class = "epc-line" }, children = { content } },
+					content = builtin.BoxLayout{ meta = { class = "epc-line" },
+						orientation = builtin.type.Orientation.Horizontal,
+						children = both and { picture, label } or { picture or label } },
 					onClick = function() safely(params.name .. " click", params.onClick, cp) end,
 				} },
 			} }
@@ -964,9 +1020,9 @@ local function register()
 					or look.fill(_("epc_tip_all"), { stop = alt.stop, list = names }),
 				onClick = function(c) click_alternatives(c, group) end }
 		end
-		-- the way back, beside the line's last stop
+		-- the way back, or for a loop a line the other way round, beside the line's last stop
 		local last = ed.line and m[1] == "SEGMENT" and settings.return_trip() and advice.one_way(ed)
-		if last and not hint.loop and ed.stops[last].group == group then
+		if last and (hint.opposite or not hint.loop) and ed.stops[last].group == group then
 			local here = false
 			for _, p in ipairs(drawn) do
 				here = here or (p.station == ed.stops[last].station and p.terminal == ed.stops[last].terminal)
@@ -975,7 +1031,12 @@ local function register()
 			for i = last - 1, 1, -1 do
 				if ed.stops[i] then names[#names + 1] = name_of(ed.stops[i].group) end
 			end
-			if here then
+			if here and hint.opposite then
+				local code = codes()[hint.opposite]
+				extras[#extras + 1] = Extra{ meta = { localKey = "opposite:" .. group .. ":" .. size .. ":" .. hint.opposite },
+					name = "opposite loop", group = group, cp = cp, size = size, image = OPPOSITE[hint.opposite], text = "+ " .. code,
+					tooltip = look.fill(_("epc_tip_opposite"), { direction = code }), onClick = click_opposite }
+			elseif here then
 				extras[#extras + 1] = Extra{ meta = { localKey = "return:" .. group .. ":" .. size }, name = "return trip",
 					group = group, cp = cp, size = size, image = RETURN,
 					tooltip = look.fill(_("epc_tip_return"), { list = table.concat(names, " - ") }), onClick = click_return }

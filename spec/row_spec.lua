@@ -219,6 +219,85 @@ describe("the row's traffic and smart choice (v2.0)", function()
 		assert.are.same({ "epc_msg_return_same" }, said) -- a station with one platform
 	end)
 
+	describe("on a loop", function()
+		local created, asked, said, done
+		local function round()
+			created, asked, said = {}, {}, {}
+			local path = cp.lineState.old().path
+			for g, p in pairs({ [5] = { 0, 0 }, [6] = { 0, 300 }, [HERE] = { 300, 300 } }) do
+				local entity = g == HERE and 101 or g * 10 + 1
+				if g == 6 then
+					mock.station_group(6, { 61 })
+					mock.station(61, 6, 1, { terminal(true) }, { { 1 } })
+				end
+				mock.state.components[entity].STATION.catchmentAreas = { { position = { x = p[1], y = p[2] } } }
+			end
+			table.insert(path, 2, { stop = { stationGroup = 6, station1 = 1, terminal1 = 1, alternativeTerminals = {},
+				passThroughStopData = "as in stop 2" } })
+			mock.entity(LINE, { NAME = { name = "Ring CW" }, COLOR = { color = { x = 1, y = 0, z = 0 } }, LINE = { stops = {
+				{ stationGroup = 5, station = 0, terminal = 0 }, { stationGroup = 6, station = 0, terminal = 0 },
+				{ stationGroup = HERE, station = 0, terminal = 0 } } } })
+			local lu = GAME_MODULES["::/gui/line_vehicle_mgmt/line_util.tl"]
+			lu.makeNewStop = function(d) return { stop = { stationGroup = d.stationGroup, station1 = d.stationIndex1, terminal1 = d.terminalIndex1 } } end
+			lu.autoLoadConfig = function() end
+			api.engine.util.getPlayer = function() return 9 end
+			api.cmd.makeLineCreateCmd = function(name, color, player, c) return { name = name, color = color, player = player, line = c } end
+			api.cmd.sendCommand = function(c, f) created[#created + 1], done = c, f end
+			cp.addFeedback = function(text, mode, dialog)
+				if mode == "Question" then asked[#asked + 1] = { text = text, dialog = dialog } else said[#said + 1] = text end
+			end
+		end
+
+		it("offers the opposite loop instead of the way back, and creates it only after a yes", function()
+			setup()
+			round()
+			local out = draw()
+			assert.is_nil(out.images["return"])
+			assert.are.equal(1, out.images.loop_ccw)
+			assert.are.equal("+ epc_loop_ccw", out.texts[#out.texts])
+			find(out, "epc_tip_opposite").run()
+			assert.are.same({}, LOG)
+			assert.are.equal(1, #asked)
+			assert.are.equal(0, #created)
+			asked[1].dialog.onAccept()
+			asked[1].dialog.onAccept() -- a second click on yes
+			assert.are.same({}, LOG)
+			assert.are.equal(1, #created)
+			assert.are.equal(0, #sent) -- the line itself isn't touched
+			assert.are.equal("Ring epc_loop_ccw", created[1].name)
+			assert.are.equal(9, created[1].player)
+			local groups = {}
+			for i, via in ipairs(created[1].line.path) do groups[i] = via.stop.stationGroup end
+			assert.are.same({ 5, HERE, 6 }, groups)
+			assert.are.equal("as in stop 2", created[1].line.path[3].stop.passThroughStopData)
+			done(nil, true)
+			assert.are.same({ "epc_msg_opposite" }, said)
+		end)
+
+		it("creates nothing when a station was rebuilt before the yes", function()
+			setup()
+			round()
+			find(draw(), "epc_tip_opposite").run()
+			mock.station_group(6, {})
+			asked[1].dialog.onAccept()
+			assert.are.equal(0, #created)
+			assert.are.same({ "epc_err_opposite" }, said)
+		end)
+
+		it("offers neither when the opposite line exists or the setting is off", function()
+			setup()
+			round()
+			mock.entity(78, { NAME = { name = "Ring CCW" }, LINE = { stops = { { stationGroup = 6, station = 0, terminal = 0 },
+				{ stationGroup = 5, station = 0, terminal = 0 }, { stationGroup = HERE, station = 0, terminal = 0 } } } })
+			local out = draw()
+			assert.is_nil(out.images.loop_ccw)
+			assert.is_nil(out.images["return"])
+			setup({ epc_return = 2 })
+			round()
+			assert.is_nil(draw().images.loop_ccw)
+		end)
+	end)
+
 	it("offers no way back for a line of two stops", function()
 		setup()
 		assert.is_nil(draw().images["return"])

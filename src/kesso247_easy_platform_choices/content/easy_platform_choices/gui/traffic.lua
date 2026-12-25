@@ -65,6 +65,30 @@ function traffic.at(group, own, stamp)
 	return out
 end
 
+--- The name of a line that already runs this one's loop the other way round, or nil. groups: the station groups this
+-- line stops at, in its order; own: this line.
+function traffic.opposite(groups, own)
+	local ok, lines = pcall(function() return api.engine.system.lineSystem.getLinesForStationGroup(groups[1]) end)
+	if not ok or lines == nil then return nil end
+	local n = #groups
+	for _, line in ipairs(lines) do
+		local c = line ~= own and component(line, "LINE")
+		if c and c.stops and #c.stops == n then
+			local start = nil
+			for i = 1, n do if c.stops[i].stationGroup == groups[1] then start = i end end
+			local same = start ~= nil
+			for k = 1, n - 1 do
+				if same and c.stops[(start - 1 + k) % n + 1].stationGroup ~= groups[n + 1 - k] then same = false end
+			end
+			if same then
+				local name = component(line, "NAME")
+				return name and name.name or ("#" .. tostring(line))
+			end
+		end
+	end
+	return nil
+end
+
 --- "free" (no other line), "shared" or "crowded".
 function traffic.level(uses)
 	local n = #(uses or {})

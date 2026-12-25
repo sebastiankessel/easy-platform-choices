@@ -158,7 +158,7 @@ describe("the settings window", function()
 			return out, count
 		end
 		local help, count = texts()
-		assert.are.equal(17, count)
+		assert.are.equal(18, count)
 		assert.are.equal("epc_tip_shift", help.epc_help_shift.text)
 		local image = help.epc_help_arrow.children[1].path
 		read_file("src/" .. OWN .. "/content" .. image:match("::(.*)%.tga$") .. "@2x.tga")
@@ -280,7 +280,7 @@ describe("with K247 Control Panel", function()
 				assert.is_truthy(item.image or item.label ~= "")
 			end
 		end
-		assert.are.equal(17, count)
+		assert.are.equal(18, count)
 		assert.are.equal(1, off)
 	end)
 	it("hides its button while the panel runs, and still keeps the settings", function()

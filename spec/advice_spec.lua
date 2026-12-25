@@ -81,30 +81,40 @@ describe("advice", function()
 		end)
 	end)
 
-	describe("is_loop", function()
-		local at = { { x = 0, y = 0 }, { x = 394, y = -445 }, { x = 420, y = -90 }, { x = 1200, y = 0 } }
-		local function pos(s) return at[s.group] end
+	describe("on a loop", function()
+		local function loop_ed(stops) local e = ed(stops) e.loop = "cw" return e end
 
-		it("tells a round line from one that only goes out", function()
-			assert.is_true(advice.is_loop(ed({ stop(1), stop(2), stop(3) }), pos)) -- Seb's test, 2026-12-25
-			assert.is_false(advice.is_loop(ed({ stop(1), stop(3), stop(4) }), pos))
-			assert.is_false(advice.is_loop(ed({ stop(1), stop(2) }), pos))
-			assert.is_false(advice.is_loop(ed({ stop(1), stop(2), stop(3), stop(2, 2) }), pos))
-			assert.is_false(advice.is_loop(ed({ stop(1), stop(2), stop(5) }), pos)) -- a stop nobody knows the place of
-		end)
-
-		it("gives no warning at the stop where a loop closes with a sharp turn", function()
+		it("gives no warning at the stop where the loop closes with a sharp turn", function()
+			local at = { { x = 0, y = 0 }, { x = 394, y = -445 }, { x = 420, y = -90 } } -- Seb's test, 2026-12-25
 			local function here(flat, y) local p = platform(1, flat, { x = 0, y = y }) p.pos = at[1] return p end
-			assert.are.same({}, advice.wrong_side(ed({ stop(1), stop(2), stop(3) }), { here(1, 1), here(2, -1) }, pos))
+			assert.are.same({}, advice.wrong_side(loop_ed({ stop(1), stop(2), stop(3) }), { here(1, 1), here(2, -1) },
+				function(s) return at[s.group] end))
 		end)
 
-		it("knows the direction past the last stop of a loop", function()
+		it("knows the direction past the last stop", function()
 			-- a square, clockwise; its last stop faces the wrong way
 			local corner = { { x = 0, y = 0 }, { x = 0, y = 100 }, { x = 100, y = 100 }, { x = 100, y = 0 } }
 			local p = platform(4, 1, { x = 1, y = 1 })
 			p.pos = corner[4]
-			assert.are.same({ [1] = false }, advice.wrong_side(ed({ stop(1), stop(2), stop(3), stop(4) }), { p },
+			assert.are.same({ [1] = false }, advice.wrong_side(loop_ed({ stop(1), stop(2), stop(3), stop(4) }), { p },
 				function(s) return corner[s.group] end))
+		end)
+
+		it("goes round the other way from the same first stop, on the other sides, without waypoints", function()
+			local plan = advice.opposite(loop_ed({ stop(1), false, stop(2), stop(3) }), station)
+			local out = {}
+			for i, p in ipairs(plan.stops) do out[i] = p.group .. "/" .. p.flat .. "<" .. plan.from[i] end
+			assert.are.same({ "1/2<1", "3/2<4", "2/2<3" }, out)
+			assert.are.equal(0, plan.same)
+			assert.is_nil(advice.opposite(loop_ed({ stop(1), stop(2) }), station))
+		end)
+
+		it("names the opposite line", function()
+			local codes = { cw = "H", ccw = "AH" }
+			assert.are.equal("LC-1 | AH | Ring", advice.opposite_name("LC-1 | H | Ring", "cw", codes))
+			assert.are.equal("Ring H", advice.opposite_name("Ring CCW", "ccw", codes))
+			assert.are.equal("Line 1 AH", advice.opposite_name("Line 1", "cw", codes))
+			assert.are.equal("CWM AH", advice.opposite_name("CWM", "cw", codes))
 		end)
 	end)
 

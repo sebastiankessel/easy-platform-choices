@@ -61,6 +61,12 @@ tooltip, the return trip and warning icons, and loops (no return button, no warn
   the direction to that place in the line. With "Two-way tracks" off, trains get the star by the number of lines only.
 - **Return trip**: make A - B - C. The two-arrow button is beside stop C. Click: B is added again, on the other side.
   Undo takes it out. A station with one platform keeps it and the game shows a message.
+- **Opposite loop**: open a bus line round a block. At its last stop there is a button with two round arrows and "+ CCW"
+  (or "+ CW"), and no return trip button. Click: the game asks. Cancel: nothing changes. Click again and accept: a new
+  line with the first stop kept, the others in reverse on the other side, the same color, and the direction in its
+  name. The button is gone from both lines, since each has its opposite now.
+- **Same loops as Line Names**: k247_loop.lua is the same file in both mods (compare with `cmp`). A Local line with CW
+  or CCW in its name has the opposite-loop button, and one without has not.
 - **Wrong-side warning**: put the middle stop of a bus line on the wrong side of the road. The sign appears and the
   tooltip names the platform on the other side. No sign at the end points.
 - **Settings**: the four new ones switch at once, in our window and in K247 Control Panel. The window fits the screen.

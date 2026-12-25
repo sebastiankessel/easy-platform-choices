@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Draws the buttons' small white icons: epc_check, epc_passenger, epc_cargo, epc_undo, epc_return, epc_star,
+"""Draws the buttons' small white icons: epc_check, epc_passenger, epc_cargo, epc_undo, epc_return, epc_loop_cw,
+epc_loop_ccw, epc_star,
 epc_warning, epc_line (@2x.tga, 64 x 64, white with
 alpha, the warning in color; the style colors them). Dev only, not shipped. Needs Pillow.
 Usage: python3 tools/make_icons.py [preview.png]"""
@@ -50,6 +51,26 @@ def back(d):
     d.ellipse(s(2, 9, 20, 27), fill=255)
 
 
+def loop(d, way):
+    # a closed ring of two arrows that go `way` round (1 clockwise, -1 counterclockwise). Two arrows, so it doesn't
+    # look like undo; the button writes CW or CCW beside it
+    def at(r, a):
+        return 32 + r * math.cos(math.radians(a)) * way, 32 + r * math.sin(math.radians(a))
+
+    for start in (0, 180):
+        a0, a1 = start + 24, start + 138
+        d.line(s(*[v for a in range(a0, a1 + 1, 3) for v in at(22, a)]), fill=255, width=9 * SS, joint="curve")
+        d.polygon(s(*at(38, a1 - 6), *at(5, a1 - 6), *at(25, a1 + 44)), fill=255)
+
+
+def loop_cw(d):
+    loop(d, 1)
+
+
+def loop_ccw(d):
+    loop(d, -1)
+
+
 def star(d):
     points = []
     for i in range(10):
@@ -76,7 +97,8 @@ def line(d):
 
 
 tiles = []
-for name, draw in {"check": check, "passenger": passenger, "cargo": cargo, "undo": undo, "return": back, "star": star,
+for name, draw in {"check": check, "passenger": passenger, "cargo": cargo, "undo": undo, "return": back, "loop_cw": loop_cw,
+                   "loop_ccw": loop_ccw, "star": star,
                    "warning": warning, "line": line}.items():
     if name == "warning":
         image = Image.new("RGBA", (N * SS, N * SS), (255, 255, 255, 0))

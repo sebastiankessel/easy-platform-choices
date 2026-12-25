@@ -1,5 +1,5 @@
 --- Smart choice (v2.0): which platform of a station suits the line best, whether a stop faces the wrong way, and the
--- way back of a line. Pure: positions and platform lists come from the caller.
+-- way back of a line or the opposite of a loop. Pure: positions and platform lists come from the caller.
 --
 -- The line's direction at a stop is a guess from straight lines between the stops: from the stop before, and to the
 -- stop after. The roads and tracks between them may bend, so only clear cases count (WITH, AGAINST, WRONG).
@@ -59,33 +59,14 @@ end
 -- the line's direction at its own stop n, where it is clear enough for a warning
 local function direction_at(ed, n, here, pos_of)
 	if actions.turns_at(ed, n) then return nil end
-	local round = advice.goes_round(ed, pos_of)
+	local round = advice.goes_round(ed)
 	return direction(before(ed, n, round), here, after(ed, n, round), pos_of, true)
 end
 
-local HOME = 0.6 -- the way from the last stop to the first, as a share of the way out: below it, the line is a loop
-
---- Whether the line is a loop: three or more stops, each at another station, that end near where they began. A line
--- that has only its way out ends far from it. Measured in straight lines from stop to stop (on a straight road the
--- share is 1, round a square block a third).
-function advice.is_loop(ed, pos_of)
-	if advice.one_way(ed) == nil then return false end
-	local first, last, out = nil, nil, 0
-	for _, s in ipairs(ed.stops) do
-		if s then
-			local pos = pos_of(s)
-			if pos == nil then return false end
-			if last then out = out + math.sqrt((pos.x - last.x) ^ 2 + (pos.y - last.y) ^ 2) end
-			first, last = first or pos, pos
-		end
-	end
-	return math.sqrt((first.x - last.x) ^ 2 + (first.y - last.y) ^ 2) < HOME * out
-end
-
---- Whether the line goes on from its last stop to its first as it is meant to: a loop, or a line with a way back; not
--- one that has only its way out so far.
-function advice.goes_round(ed, pos_of)
-	return advice.one_way(ed) == nil or advice.is_loop(ed, pos_of)
+--- Whether the line goes on from its last stop to its first as it is meant to: a loop (ed.loop, "cw" or "ccw" from
+-- k247_loop.lua), or a line with a way back; not one that has only its way out so far.
+function advice.goes_round(ed)
+	return ed.loop ~= nil or advice.one_way(ed) == nil
 end
 
 --- The best platform of `list` (one station, platforms.list) for what a plain click there does (actions.resolve):
@@ -102,7 +83,7 @@ function advice.suggest(ed, list, pos_of)
 	local own, prev, next_stop = nil, nil, nil
 	if n and (ed.moving or ed.stops[n].group == group) then
 		own = n
-		local round = advice.goes_round(ed, pos_of)
+		local round = advice.goes_round(ed)
 		prev, next_stop = before(ed, n, round), after(ed, n, round)
 	elseif n then
 		prev, next_stop = ed.stops[n], after(ed, n)
@@ -192,29 +173,62 @@ local function other_side(list, main)
 	return best
 end
 
---- The stops of the way back, A - B - C becomes A - B - C - B: { stops = { Platform }, same = how many use the
--- same platform as on the way there, because no platform on the other side is known }, or nil when the line can't get
--- one (advice.one_way). list_of(group) -> platforms.list of that station.
-function advice.return_trip(ed, list_of)
-	local last = advice.one_way(ed)
-	if last == nil then return nil end
-	local first = nil
-	for i, s in ipairs(ed.stops) do
-		if s then first = i break end
-	end
-	local out = { stops = {}, same = 0 }
-	for i = last - 1, first + 1, -1 do
+-- the stops of the line at the path indices from..to (step 1 or -1), each on the other side where there is one: out =
+-- { stops = { Platform }, from = { path index of each }, same = how many use the same platform as now, because none on
+-- the other side is known }. nil when a station was rebuilt.
+local function other_way(ed, list_of, out, from, to, step)
+	for i = from, to, step do
 		local s = ed.stops[i]
 		if s then
 			local list, main = list_of(s.group), nil
 			for _, p in ipairs(list) do if is_main(s, p) then main = p end end
-			if main == nil then return nil end -- the station was rebuilt
+			if main == nil then return nil end
 			local p = other_side(list, main)
 			if p == nil and not main.either_way then out.same = out.same + 1 end
 			out.stops[#out.stops + 1] = p or main
+			out.from[#out.from + 1] = i
 		end
 	end
 	return out
+end
+
+local function first_stop(ed)
+	for i, s in ipairs(ed.stops) do
+		if s then return i end
+	end
+	return nil
+end
+
+--- The stops of the way back, A - B - C becomes A - B - C - B: { stops, from, same } (other_way), or nil when the line
+-- can't get one (advice.one_way). list_of(group) -> platforms.list of that station.
+function advice.return_trip(ed, list_of)
+	local last = advice.one_way(ed)
+	if last == nil then return nil end
+	return other_way(ed, list_of, { stops = {}, from = {}, same = 0 }, last - 1, first_stop(ed) + 1, -1)
+end
+
+--- The stops of a line that goes round a loop the other way, A - B - C becomes A - C - B: like advice.return_trip.
+-- Waypoints are left out: they say how to drive this way round.
+function advice.opposite(ed, list_of)
+	local last = advice.one_way(ed)
+	if last == nil then return nil end
+	local first = first_stop(ed)
+	local out = other_way(ed, list_of, { stops = {}, from = {}, same = 0 }, first, first, 1)
+	return out and other_way(ed, list_of, out, last, first + 1, -1)
+end
+
+local OTHER = { cw = "ccw", ccw = "cw" }
+advice.OTHER = OTHER
+
+--- The name for the opposite line: "Ring CW" becomes "Ring CCW"; a name without a direction gets one at its end.
+-- codes = { cw, ccw }: how the game's language writes them; CW and CCW are always known.
+function advice.opposite_name(name, direction, codes)
+	local to = codes[OTHER[direction]]
+	for _, code in ipairs({ codes[direction], direction:upper() }) do
+		local a, b = name:find("%f[%w]" .. code .. "%f[%W]")
+		if a then return name:sub(1, a - 1) .. to .. name:sub(b + 1) end
+	end
+	return name .. " " .. to
 end
 
 return advice

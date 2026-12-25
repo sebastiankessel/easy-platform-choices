@@ -63,7 +63,7 @@
         {
             "key": "epc_return",
             "name": "Return trip button",
-            "tooltip": "On: when a line has three or more stops and no way back, a button at its last stop adds the way back. It uses the platforms on the other side.",
+            "tooltip": "On: when a line has three or more stops and no way back, a button at its last stop adds the way back. It uses the platforms on the other side. On a loop, the button creates a new line the other way round instead, after asking you.",
             "uiType": "Button",
             "values": [
                 "On",
