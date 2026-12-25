@@ -57,6 +57,7 @@ works well.
 - **Lines per platform**: open a line at a busy station. Each button has a tag with the number of other lines; the
   tooltip names them. 0 is green, 1 or 2 amber, 3 or more red. The line being edited isn't counted. Rows with the extra
   line of text don't cover each other or the game's icons, at all three button sizes.
+- **Star on a yellow or orange line** (not tested in the game yet): the star has a dark edge and is easy to see.
 - **Suggested platform**: one star per station with two or more platforms. Select a stop, then another: the star follows
   the direction to that place in the line. With "Two-way tracks" off, trains get the star by the number of lines only.
 - **Return trip**: make A - B - C. The two-arrow button is beside stop C. Click: B is added again, on the other side.
