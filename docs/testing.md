@@ -49,11 +49,25 @@ Passed in the game, reported by Seb on 2026-12-24 (v1.3.0, revision 16; tested f
 - **Color-blind mode**: check mark on a stop's platform, white outline on alternatives, white number tile zoomed out.
 - Each setting also switches in the Mod Settings window, at once. (Replaced by the mod's own window, below.)
 
+## v2.0 checks: traffic and smart choice (not tested in the game yet)
+
+- **Lines per platform**: open a line at a busy station. Each button has a tag with the number of other lines; the
+  tooltip names them. 0 is green, 1 or 2 amber, 3 or more red. The line being edited isn't counted. Rows with the extra
+  line of text don't cover each other or the game's icons, at all three button sizes.
+- **Suggested platform**: one star per station with two or more platforms. Select a stop, then another: the star follows
+  the direction to that place in the line. With "Two-way tracks" off, trains get the star by the number of lines only.
+- **Return trip**: make A - B - C. The two-arrow button is beside stop C. Click: B is added again, on the other side.
+  Undo takes it out. A station with one platform keeps it and the game shows a message.
+- **Wrong-side warning**: put the middle stop of a bus line on the wrong side of the road. The sign appears and the
+  tooltip names the platform on the other side. No sign at the end points.
+- **Settings**: the four new ones switch at once, in our window and in K247 Control Panel. The window fits the screen.
+- **Large save**: zooming and clicking in the line editor stay as smooth as before.
+
 ## Settings window checks (not tested in the game yet)
 
 - **Icon**: a "1" with an arrow in the mod buttons at the top of the screen, sharp, same size as the ones next to it.
 - **Window**: the icon opens it and closes it again; X, Esc and right-click close it, and the icon opens it after that.
-  All 11 settings fit, in four groups, with margins and the buttons lined up at both sides. The mouse on a setting shows what it does.
+  All 15 settings fit, in five groups, with margins and the buttons lined up at both sides. The mouse on a setting shows what it does.
 - **Explanations**: each setting has one under its name, in small gray text, at most four lines, not cut off and not under
   the buttons. The whole window fits on the screen. The tooltips still show the longer text.
 - **Help tab**: says what each click and icon does, in the same look. The window keeps its width from tab to tab. Switch

@@ -19,6 +19,17 @@ side of the road.
   direction, except where the line turns around (the stops before and after are at the same station).
 - Click the undo arrow to take back your last click on a platform button. It goes back up to 10 clicks on the line.
 
+## Picking a platform
+
+- A tag on each button shows how many other lines use the platform: green for none, amber for 1 or 2, red for 3 or more.
+  The tooltip has their names.
+- A star marks the platform that suits the line best: the line can use it, vehicles stop in the line's direction, and it
+  has the fewest other lines.
+- A warning sign marks a road or tram stop of the line where vehicles stop facing the wrong way. This is checked in a
+  straight line from stop to stop, so it can be wrong on roads with many bends.
+- When a line has three or more stops and no way back, a button at its last stop adds the way back on the platforms on
+  the other side (A - B - C becomes A - B - C - B). A station with no other side keeps the same platform.
+
 Put the mouse on a button to see what each click does. Far out on the map, a station with several platforms shows
 small numbered buttons. Put the mouse on them to open the row.
 
@@ -30,7 +41,9 @@ except the debug log. The gear next to the mod in the mod list sets the starting
 - **Ctrl + click** and **Shift + click**: On or Off. Off makes it a normal click.
 - **Ctrl + Shift + click**: On or Off. Off makes it a Ctrl + click.
 - **All platforms button** ("+3 alt"): Same direction (default), All platforms or Off.
-- **Undo button**: On or Off.
+- **Undo button** and **Return trip button**: On or Off.
+- **Lines per platform**: Off, Number, or Number + color (default).
+- **Suggested platform** (the star) and **Wrong-side warning**: On or Off.
 - **Two-way tracks**: which side trains keep to, for the direction arrows and the same-direction choice.
 - **Passenger and cargo icons**: On or Off.
 - **Hide unusable platforms**: Off or On.
