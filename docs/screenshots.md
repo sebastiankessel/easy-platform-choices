@@ -35,4 +35,3 @@ change while the game runs.
 | `tooltip` | A stop selected, mouse on another platform of the same station: four lines in the tooltip. |
 | `size-small`, `size-large` | One view of a station, Button size on Small, then Large. |
 | `hide` | The view of `states`, Hide unusable platforms on. |
-| `colour-blind` | The view of `states`, Colour-blind mode on. |

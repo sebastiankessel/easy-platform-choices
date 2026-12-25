@@ -1,5 +1,5 @@
--- The platform buttons' look. Selects only this mod's recipes. Colours come inline (look.lua): a node keeps an
--- inline style once it had one, so every button always gets an explicit colour (probe A12).
+-- The platform buttons' look. Selects only this mod's recipes. Colors come inline (look.lua): a node keeps an
+-- inline style once it had one, so every button always gets an explicit color (probe A12).
 local ssu = require("::/gui/main/stylesheetutil.lua")
 
 local GUI = "kesso247_easy_platform_choices::/easy_platform_choices/gui/"
@@ -9,7 +9,7 @@ local GUI = "kesso247_easy_platform_choices::/easy_platform_choices/gui/"
 -- a plain white square (epc_square@2x.tga, 16 x 16 px = 8 x 8 units): square corners, no drawn edge
 local SURFACE = { fileName = GUI .. "epc_square.tga", horizontal = { 0, 2, 6, 8 }, vertical = { 0, 2, 6, 8 } }
 -- a white frame (epc_frame@2x.tga, 8 x 8 units): its 1-unit edge is one opaque pixel and one at 55 %, about 1.5
--- screen pixels at 2x (R6: 1 was a little too thin), coloured by borderColor
+-- screen pixels at 2x (R6: 1 was a little too thin), colored by borderColor
 local FRAME = { fileName = GUI .. "epc_frame.tga", horizontal = { 0, 1, 7, 8 }, vertical = { 0, 1, 7, 8 } }
 
 -- the "Button size" setting (buttons.SCALE in buttons.lua)
@@ -66,7 +66,7 @@ function data()
 		margin = { 0, 1, 0, 1 },
 	})
 	a("R::EpcPlatformPill !epc-mini-ring", { borderImage = FRAME })
-	-- the number fills its mini button, centred (R4: a narrower text box sat left or right in it)
+	-- the number fills its mini button, centered (R4: a narrower text box sat left or right in it)
 	for size, f in pairs(SCALE) do
 		local side = { scaled(20, f), scaled(20, f) }
 		a("R::EpcPlatformPill !epc-mini-" .. size, { minSize = side, maxSize = side })
@@ -76,7 +76,7 @@ function data()
 	a("R::EpcPlatformPill TextView!epc-pill-more", { color = { 1, 1, 1, 1 }, margin = { 0, 0, 0, 3 }, gravity = { 0.5, 0.5 } })
 	a("R::EpcPlatformPill ImageView!epc-pill-caret", { color = { 1, 1, 1, 1 }, size = { 14, 8 }, margin = { 2, 0, 1, 0 },
 		gravity = { 0.5, 0 } })
-	-- the map icon and our row above it, centred on each other (as the game centres its own icon's parts in
+	-- the map icon and our row above it, centered on each other (as the game centers its own icon's parts in
 	-- R::LineVehicleManagerHudIconMaster): a wide row must not push the icon sideways (v1.1)
 	a("R::EpcHudIconMaster !epc-stack", { gravity = { 0.5, 0.5 } })
 	return result

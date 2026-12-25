@@ -25,10 +25,10 @@
 - Hover: the tooltip has a line each for Click, Shift+click and Ctrl+click.
 - Train station zoomed in: buttons don't cover each other at any camera angle; lengths under the numbers; a track
   too short or a cargo-only platform shows a no-entry sign.
-- A dark line colour: the alternative's outline stands out.
+- A dark line color: the alternative's outline stands out.
 - Zoom out over a city: beyond 1000 m each station with two or more platforms folds into numbered mini buttons
   with a caret; hover one to open its row, move away and it folds back. One-platform stations keep their button.
-- The game's own behaviour is untouched: Scramjet's plate, a normal station click, the stop-move mode.
+- The game's own behavior is untouched: Scramjet's plate, a normal station click, the stop-move mode.
 
 ## v1.3 checks
 
@@ -44,7 +44,7 @@
 - **Icons**: passenger, cargo and mixed platforms show the right ones; train platforms keep their length beside them.
 - **Hide unusable platforms**: no-entry platforms go, in rows and zoomed out; one the line already uses stays.
 - **Button size**: small, normal, large, zoomed in and out; rows don't cover each other.
-- **Colour-blind mode**: check mark on a stop's platform, white outline on alternatives, white number tile zoomed out.
+- **Color-blind mode**: check mark on a stop's platform, white outline on alternatives, white number tile zoomed out.
 - Each setting also switches in the Mod Settings window, at once.
 
 ## Task 7 findings (2026-12-01, build 40444)
@@ -59,7 +59,7 @@
 | R7 | Clicking an alternative dropped the old platform | Old platform re-added as an alternative, one edit per frame |
 | R8 | No way to remove a stop | Second click on the selected stop's own platform |
 | R9 | Train buttons overlapped depending on the camera | Positions read from the game's icon nodes every 4 frames, overlapping ones side by side |
-| R10 | Alternative outline invisible on dark line colours | Outline 80 % towards white on dark colours |
+| R10 | Alternative outline invisible on dark line colors | Outline 80 % towards white on dark colors |
 | R11 | The stop-number badge was confusing | Removed |
 
 ## Task 8 findings (2026-12-01)
@@ -69,7 +69,7 @@
 | R1 | Pills switched too late and were too small | Collapse above 1000 m, open below 800 m (camera distance); bigger |
 | R2 | Opening on hover | Worked as built |
 | R3 | Folded back too slowly | About 0.2 s after the mouse leaves |
-| R4 | A bare number didn't say what the pill is | Numbered mini buttons in the buttons' looks, caret under them (user's pick); numbers centred |
+| R4 | A bare number didn't say what the pill is | Numbered mini buttons in the buttons' looks, caret under them (user's pick); numbers centered |
 
 Not ours: a station-window crash ("attempt to call field '?'" in `StationGroupWindowContent`) also appears in crash
 reports from before this mod existed.

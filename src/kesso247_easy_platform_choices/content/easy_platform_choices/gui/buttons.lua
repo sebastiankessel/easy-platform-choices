@@ -30,7 +30,7 @@ local ARROW = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_ar
 local NO_ENTRY = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_no_entry.tga"
 local NO_ENTRY_COLOR = { 1, 0.45, 0.4, 1 }
 local CARET = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_caret.tga" -- under a collapsed pill
--- white images, coloured by the style (tools/make_icons.py)
+-- white images, colored by the style (tools/make_icons.py)
 local CHECK = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_check.tga"
 local PASSENGER = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_passenger.tga"
 local CARGO = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_cargo.tga"
@@ -49,7 +49,7 @@ function buttons.row_layout(count)
 	return { rows = rows, per_row = math.ceil(count / rows) }
 end
 
--- Far out, each station's row collapses to a pill (Task 8). Camera distance in metres, read on the main thread
+-- Far out, each station's row collapses to a pill (Task 8). Camera distance in meters, read on the main thread
 -- (api.gui.camera.getCameraData().z, probe 6); a band between the two values keeps it from flickering. Starting
 -- values, tuned in game: the debug log prints the distance at each switch.
 buttons.COLLAPSE_AT = 1000 -- Task 8 R1: 1500 was too late (switches logged at 1525-1585 m)
@@ -272,7 +272,7 @@ end
 
 local function key_of(p) return tostring(p.group) .. ":" .. tostring(p.flat) end
 
-local function road_less(p) -- harbours and airports keep their buttons centred
+local function road_less(p) -- harbours and airports keep their buttons centered
 	local c = p.carriers or {}
 	local E = api.type.enum.Carrier
 	return c[E.WATER] or c[E.AIR] or false
@@ -367,7 +367,7 @@ local function update_screen()
 			end
 		end
 	end
-	-- where each mounted terminal icon is on screen now (bottom centre of the game's icon). A selected stop's icon
+	-- where each mounted terminal icon is on screen now (bottom center of the game's icon). A selected stop's icon
 	-- gets the game's name label, which widens its box (Task 9): a platform with a stopping point on the street
 	-- uses that point instead; trains have none and keep the icon box.
 	local entries = {}
@@ -646,9 +646,9 @@ local function register()
 				path = path, scaling = builtin.type.ImageViewScaling.AutoFit }
 		end
 		-- line 1: number, "alt", no-entry sign, arrow; line 2 (rail): the platform length, small. Narrow, so
-		-- neighbouring platforms' buttons overlap less (run 3)
+		-- neighboring platforms' buttons overlap less (run 3)
 		local top = {}
-		if b.symbol == "check" then top[1] = icon("epc-lead-", CHECK) end -- colour-blind mode: this stop's platform
+		if b.symbol == "check" then top[1] = icon("epc-lead-", CHECK) end -- color-blind mode: this stop's platform
 		top[#top + 1] = builtin.TextView{ meta = { class = buttons.NUMBER_CLASS[size], styleSheet = fg },
 			text = tostring(p.flat) }
 		if b.mark == "alt" then
@@ -676,8 +676,8 @@ local function register()
 				orientation = builtin.type.Orientation.Horizontal, children = second }
 		end
 		local inner = builtin.BoxLayout{ children = lines }
-		-- an alternative: dark fill with a one-pixel border in the line colour (borderImage, as the game draws its
-		-- own stop numbers); every button gets an explicit border colour, transparent when it has none (probe A12)
+		-- an alternative: dark fill with a one-pixel border in the line color (borderImage, as the game draws its
+		-- own stop numbers); every button gets an explicit border color, transparent when it has none (probe A12)
 		local bstyle = style{ backgroundColor1 = b.fill, borderColor = b.ring or { 0, 0, 0, 0 } }
 		local tip = {}
 		for i, line in ipairs(b.tooltip or { { text = b.tooltip_key } }) do
@@ -910,7 +910,7 @@ function buttons.master(draw_previous)
 		end, 0.25)
 		renders = renders + 1
 		-- the game's icon, in a component whose ref gives its screen position
-		-- (centred, epc-stack: a row wider than the icon no longer pushes the icon sideways, which moved the measured
+		-- (centered, epc-stack: a row wider than the icon no longer pushes the icon sideways, which moved the measured
 		-- position and so the layout, v1.1)
 		local previous = builtin.Component(react.ref(icon_ref), { meta = { class = "epc-stack" },
 			layout = builtin.BoxLayout{ children = { draw_previous(hip, cp) } } })

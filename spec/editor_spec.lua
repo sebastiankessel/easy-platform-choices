@@ -80,7 +80,7 @@ describe("editor.snapshot", function()
 		assert.are.equal("MAIN", ed.mode)
 	end)
 
-	it("reads the line entity and its colour from the COLOR component", function()
+	it("reads the line entity and its color from the COLOR component", function()
 		mock.entity(77, { COLOR = { color = { x = 0.5, y = 0.25, z = 1 } } })
 		local line = { entityAndRevision = { entity = 77 }, path = { stop(10, 1, 1) } }
 		local ed = editor.snapshot(fake_cp({ "SEGMENT", nil }, line))
@@ -88,7 +88,7 @@ describe("editor.snapshot", function()
 		assert.are.same({ r = 0.5, g = 0.25, b = 1 }, ed.color)
 	end)
 
-	it("has no colour for a line not saved yet", function()
+	it("has no color for a line not saved yet", function()
 		local line = { entityAndRevision = { entity = -1 }, path = { stop(10, 1, 1) } }
 		local ed = editor.snapshot(fake_cp({ "SEGMENT", nil }, line))
 		assert.is_nil(ed.line)

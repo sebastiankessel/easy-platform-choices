@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Draws the buttons' small white icons: epc_check, epc_passenger, epc_cargo, epc_undo (@2x.tga, 64 x 64, white with
-alpha; the style colours them). Dev only, not shipped. Needs Pillow.
+alpha; the style colors them). Dev only, not shipped. Needs Pillow.
 Usage: python3 tools/make_icons.py [preview.png]"""
 import struct
 import sys
@@ -44,7 +44,7 @@ for name, draw in {"check": check, "passenger": passenger, "cargo": cargo, "undo
     image = Image.new("L", (N * SS, N * SS), 0)
     draw(ImageDraw.Draw(image))
     alpha = image.resize((N, N), Image.LANCZOS)
-    # TGA: uncompressed true colour, 32 bit, top-left origin, BGRA
+    # TGA: uncompressed true color, 32 bit, top-left origin, BGRA
     header = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, N, N, 32, 0x28)
     body = b"".join(bytes((255, 255, 255, a)) for a in alpha.tobytes())
     (OUT / f"epc_{name}@2x.tga").write_bytes(header + body)

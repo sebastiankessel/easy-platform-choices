@@ -43,7 +43,7 @@
         "epc_ms_before": "Ctrl + Shift + click: insert before",
         "epc_ms_before_desc": "On: Ctrl + Shift + click a platform to add a stop before the selected stop. If no stop is selected, it becomes the first stop.\nOff: Ctrl + Shift + click is a Ctrl + click.",
         "epc_ms_all": "All platforms button",
-        "epc_ms_all_desc": "A button next to the platforms that adds the others as alternatives for the selected stop.\nSame direction: only platforms where vehicles stop in the same direction. Where the line turns round, it adds both directions.\nAll platforms: both directions everywhere.",
+        "epc_ms_all_desc": "A button next to the platforms that adds the others as alternatives for the selected stop.\nSame direction: only platforms where vehicles stop in the same direction. Where the line turns around, it adds both directions.\nAll platforms: both directions everywhere.",
         "epc_ms_all_same": "Same direction",
         "epc_ms_all_every": "All platforms",
         "epc_ms_undo": "Undo button",
@@ -57,7 +57,7 @@
         "epc_ms_size_small": "Small",
         "epc_ms_size_normal": "Normal",
         "epc_ms_size_large": "Large",
-        "epc_ms_symbols": "Colour-blind mode",
+        "epc_ms_symbols": "Color-blind mode",
         "epc_ms_symbols_desc": "On: a check mark shows the platform a stop uses, and alternatives have a white outline. Zoomed out, the platform a stop uses is white."
     },
     "de": {

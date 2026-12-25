@@ -40,7 +40,7 @@
         {
             "key": "epc_all",
             "name": "All platforms button",
-            "tooltip": "A button next to the platforms that adds the others as alternatives for the selected stop. Same direction: only platforms where vehicles stop in the same direction. Where the line turns round, it adds both directions. All platforms: both directions everywhere.",
+            "tooltip": "A button next to the platforms that adds the others as alternatives for the selected stop. Same direction: only platforms where vehicles stop in the same direction. Where the line turns around, it adds both directions. All platforms: both directions everywhere.",
             "uiType": "Button",
             "values": [
                 "Off",
@@ -108,7 +108,7 @@
         },
         {
             "key": "epc_symbols",
-            "name": "Colour-blind mode",
+            "name": "Color-blind mode",
             "tooltip": "On: a check mark shows the platform a stop uses, and alternatives have a white outline. Zoomed out, the platform a stop uses is white.",
             "uiType": "Button",
             "values": [

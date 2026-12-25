@@ -38,7 +38,6 @@ SHOT = {
     "size-small": ("Button size: Small", 1.55, None),
     "size-large": ("Button size: Large, same view", 1.55, None),
     "hide": ("Hide unusable platforms: On", 1.55, None),
-    "colour-blind": ("Colour-blind mode: On", 1.55, None),
     "zoomed-out": ("Numbered mini buttons", 2.3, None),
 }
 missing = []
@@ -197,7 +196,7 @@ def build():
               "Click the platforms in the order of the stops."], [("map", None)], 1),
         grid("Add all the platforms at once",
              ["Select a stop and click \"+3 alt\". The other platforms become alternatives.",
-              "It adds only platforms in the same direction. Where the line turns round, it adds both.",
+              "It adds only platforms in the same direction. Where the line turns around, it adds both.",
               "A setting always adds both directions."], [("alt-before", "Before"), ("alt-after", "After")], 2),
         grid("Undo a click",
              ["Clicked the wrong platform? Click the arrow.",
@@ -215,8 +214,8 @@ def build():
         finished("far-out"),
         grid("Change how the buttons look",
              ["Pick a button size.", "Hide the platforms your line cannot use.",
-              "Switch on colour-blind mode for a check mark and white outlines."],
-             [("size-small", "Small"), ("size-large", "Large"), ("hide", "Hide unusable"), ("colour-blind", "Colour-blind")], 2),
+              "Switch on color-blind mode for a check mark and white outlines."],
+             [("size-small", "Small"), ("size-large", "Large"), ("hide", "Hide unusable")], 2),
     ]
 
 

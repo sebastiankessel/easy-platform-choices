@@ -46,6 +46,18 @@ describe("strings.json", function()
 		end
 	end)
 
+	-- Seb's rule (2026-12-24): American spelling
+	it("uses American spelling in every English text", function()
+		local texts = { read_file("README.md"), json.read(MOD .. "/_metadata/modinfo.json").description }
+		for _, text in pairs(strings.en) do texts[#texts + 1] = text end
+		for _, param in ipairs(json.read(MOD .. "/mod.json").params) do texts[#texts + 1] = param.name .. " " .. param.tooltip end
+		for _, text in ipairs(texts) do
+			for _, word in ipairs({ "colour", "grey", "centre", "behaviour", "neighbour", "metres", "cancelled", "licence" }) do
+				assert.is_falsy(text:lower():find(word, 1, true), word .. " in: " .. text:sub(1, 80))
+			end
+		end
+	end)
+
 	it("has no text the mod doesn't use", function()
 		for lang, texts in pairs(strings) do
 			for key in pairs(texts) do

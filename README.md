@@ -14,7 +14,7 @@ side of the road.
 - Ctrl + click a platform to add or remove an alternative platform.
 - Ctrl + Shift + click a platform to add a stop before the selected stop, or a new first stop if none is selected.
 - Click "+3 alt" next to the platforms to add the others as alternatives. It adds only platforms in the same
-  direction, except where the line turns round (the stops before and after are at the same station).
+  direction, except where the line turns around (the stops before and after are at the same station).
 - Click the undo arrow to take back your last click on a platform button. It goes back up to 10 clicks on the line.
 
 Put the mouse on a button to see what each click does. Far out on the map, a station with several platforms shows
@@ -32,7 +32,7 @@ Use the gear next to the mod in the mod list.
 - **Passenger and cargo icons**: On or Off.
 - **Hide unusable platforms**: Off or On.
 - **Button size**: Small, Normal or Large.
-- **Colour-blind mode**: Off or On. A check mark shows the platform a stop uses; alternatives get a white outline.
+- **Color-blind mode**: Off or On. A check mark shows the platform a stop uses; alternatives get a white outline.
 - **Debug log**: On writes each click to the game log. Use it to report a problem.
 
 ## Install

@@ -129,7 +129,7 @@ function actions.resolve(ed, p, mods, enabled)
 	return { kind = "add" }
 end
 
--- whether the line turns round at stop n: the stops before and after it (the line is a loop) are at the same
+-- whether the line turns around at stop n: the stops before and after it (the line is a loop) are at the same
 -- station, as at both ends of an out-and-back line. Vehicles may then leave either way.
 local function turns_at(ed, n)
 	local groups, at = {}, nil
@@ -157,7 +157,7 @@ end
 
 --- The platforms of `list` (one station, platforms.list) that one click adds as alternatives to the selected stop:
 -- every platform the line can use that carries what the stop's own platform does. which = "all", or "same": only
--- those where vehicles stop in the same direction as at the stop's own platform, except where the line turns round
+-- those where vehicles stop in the same direction as at the stop's own platform, except where the line turns around
 -- (Seb, 2026-12-25: most players keep vehicles in their direction of travel, except at end points). A platform
 -- whose direction isn't known is left out.
 -- Returns { stop, main, add = {Platform}, reason }, or nil when there is nothing to offer. reason "no_direction":

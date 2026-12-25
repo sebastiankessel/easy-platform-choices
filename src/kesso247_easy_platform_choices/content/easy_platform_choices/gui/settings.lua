@@ -10,7 +10,7 @@
 --   epc_goods  Passenger and cargo icons  On (1) / Off (2), default On
 --   epc_hide   Hide unusable platforms  Off (1) / On (2), default Off
 --   epc_size   Button size  Small (1) / Normal (2) / Large (3), default Normal
---   epc_symbols  Colour-blind mode  Off (1) / On (2), default Off
+--   epc_symbols  Color-blind mode  Off (1) / On (2), default Off
 --   epc_debug  Debug log    Off (1) / On (2), default Off
 --
 -- Mod Settings (tuatara_mod_settings, another mod): when it is in the game, its window (a gear button at the
@@ -94,7 +94,7 @@ function settings.size()
 	return v == 1 and "small" or v == 3 and "large" or "normal"
 end
 
---- Colour-blind mode: symbols and white outlines, so no state depends on the line colour.
+--- Color-blind mode: symbols and white outlines, so no state depends on the line color.
 function settings.symbols() return value("epc_symbols") == 2 end
 
 --- Whether the debug log is on.

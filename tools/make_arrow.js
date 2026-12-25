@@ -28,7 +28,7 @@ for (let y = 0; y < N; y++) {
 const out = process.argv[2];
 if (!out) { console.error("usage: node tools/make_arrow.js <out>"); process.exit(1); }
 
-// TGA: uncompressed true colour, 32 bit, top-left origin, BGRA
+// TGA: uncompressed true color, 32 bit, top-left origin, BGRA
 const tga = Buffer.alloc(18 + N * N * 4);
 tga[2] = 2; tga.writeUInt16LE(N, 12); tga.writeUInt16LE(N, 14); tga[16] = 32; tga[17] = 0x28;
 for (let i = 0; i < N * N; i++) { const o = 18 + i * 4; tga[o] = 255; tga[o + 1] = 255; tga[o + 2] = 255; tga[o + 3] = alpha[i]; }

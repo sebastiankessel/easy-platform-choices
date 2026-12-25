@@ -210,7 +210,7 @@ describe("actions.alternatives", function()
 		assert.are.same({ 2, 3, 4, 5 }, flats(actions.alternatives(through(), list, "all")))
 	end)
 
-	it("same: both directions where the line turns round, not where an out-and-back line passes through", function()
+	it("same: both directions where the line turns around, not where an out-and-back line passes through", function()
 		local two = { selected = 2, stops = { stop(5, 1), stop(10, 1) } }
 		assert.are.same({ 2, 3, 4, 5 }, flats(actions.alternatives(two, list, "same")))
 		local back = { selected = 3, stops = { stop(5, 1), stop(6, 1), stop(10, 1), false, stop(6, 2) } }
