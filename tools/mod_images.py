@@ -180,8 +180,8 @@ def cover():
     bg = BACKGROUND.copy()
     d = ImageDraw.Draw(bg)
     big, body = mt.font("Bold", 124), mt.font("Light", 44)
-    d.text((118, 190), "Easy Platform", font=big, fill=mt.WHITE)
-    d.text((118, 330), "Choices", font=big, fill=mt.WHITE)
+    d.text((118, 190), "Platform", font=big, fill=mt.WHITE)
+    d.text((118, 330), "Picker", font=big, fill=mt.WHITE)
     d.rectangle((122, 512, 252, 520), fill=mt.YELLOW)
     y = 570
     for text in mt.wrap(d, "A button for each platform on the map when you make or change a line. "

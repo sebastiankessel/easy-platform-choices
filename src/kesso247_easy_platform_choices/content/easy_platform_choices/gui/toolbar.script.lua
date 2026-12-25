@@ -56,7 +56,7 @@ local function button()
 			orientation = builtin.type.Orientation.Horizontal,
 			children = {
 				builtin.Button{
-					meta = { class = "epc-toolbar", tooltip = "Easy Platform Choices\n" .. _("epc_ms_about") },
+					meta = { class = "epc-toolbar", tooltip = "Platform Picker\n" .. _("epc_ms_about") },
 					content = icon(),
 					onClick = open,
 				},

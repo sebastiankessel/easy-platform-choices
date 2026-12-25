@@ -1,11 +1,11 @@
-# Testing Easy Platform Choices in the game
+# Testing Platform Picker in the game
 
 `npm test` covers the logic outside the game. This page is the in-game pass, and what each finding taught us.
 
 ## Setup
 
 1. `tools/deploy.sh` copies the mod into the staging area.
-2. Enable Easy Platform Choices in the mod list. Any position works: it runs at a fixed late priority and draws
+2. Enable Platform Picker in the mod list. Any position works: it runs at a fixed late priority and draws
    another mod's replacement of the same icons (Scramjet Line View) inside its own.
 3. Mod settings: Ctrl+click and Shift+click on, **Debug log on**. Every click is then logged to
    `crash_dump/stdout.txt` with the line before and after, and so is any line change that no click of ours made.
@@ -61,7 +61,7 @@ Passed in the game, reported by Seb on 2026-12-24 (v1.3.0, revision 16; tested f
 - **Switching**: button size, hide unusable and color-blind mode change the buttons on the map at once.
 - **Saving**: switch two settings, save, load: both stay. Debug log is back to its starting value.
 - **Earlier choices**: a save with settings changed in the Mod Settings window keeps them.
-- **Mod Settings**: with that mod on, it has no Easy Platform Choices page.
+- **Mod Settings**: with that mod on, it has no Platform Picker page.
 
 ## Task 7 findings (2026-12-01, build 40444)
 

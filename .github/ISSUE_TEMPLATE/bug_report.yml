@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Easy Platform Choices doesn't work as it should.
+description: Something in Platform Picker doesn't work as it should.
 labels: ["bug"]
 body:
   - type: markdown

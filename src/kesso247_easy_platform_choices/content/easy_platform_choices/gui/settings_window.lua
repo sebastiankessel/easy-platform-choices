@@ -3,7 +3,7 @@
 -- settings.step keeps it in the save. What a setting does is under its name, with more in its tooltip. A second
 -- tab, Help, says what each click and icon on the map does.
 --
--- What the game does with sizes and alignment (learned in Line Name Studio): a layout ignores a size, a Component
+-- What the game does with sizes and alignment (learned in Line Names): a layout ignores a size, a Component
 -- keeps it; an inline style has no gravity, so layouts carry classes (settings_window.css.lua).
 local P = "kesso247_easy_platform_choices::/easy_platform_choices/gui/"
 local req = ug_require or require -- luacheck: ignore 113
@@ -301,7 +301,7 @@ end
 Window = react.RegisterWrapperRecipe("Kesso247EasyPlatformChoicesWindow", builtin.Window, function()
 	return builtin.Window{
 		id = window.ID,
-		title = "Easy Platform Choices",
+		title = "Platform Picker",
 		closable = true,
 		movable = true,
 		pinnable = true,

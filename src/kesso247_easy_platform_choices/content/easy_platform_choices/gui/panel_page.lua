@@ -8,7 +8,7 @@ local panel_page = {}
 
 panel_page.PAGE = {
 	modId = "kesso247_easy_platform_choices",
-	name = "Easy Platform Choices",
+	name = "Platform Picker",
 	intro = function() return _("epc_ms_hint") end,
 	groups = function()
 		local groups = {}

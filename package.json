@@ -1,7 +1,7 @@
 {
   "name": "easy-platform-choices",
   "private": true,
-  "description": "Dev tooling for the Easy Platform Choices TF3 mod: Lua specs on fengari.",
+  "description": "Dev tooling for the Platform Picker TF3 mod: Lua specs on fengari.",
   "scripts": {
     "test": "node tools/lua/run_specs.js",
     "deploy": "tools/deploy.sh"

@@ -1,4 +1,6 @@
-# Easy Platform Choices
+# Platform Picker
+
+Called Easy Platform Choices before version 2.0.
 
 A Transport Fever 3 mod. It adds a button for each platform on the map when you make or change a line. Each button
 shows the platform number and the direction in which vehicles stop. Use the buttons to select the correct track or
