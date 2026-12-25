@@ -103,6 +103,16 @@ describe("actions.resolve", function()
 			actions.resolve(editor(1), platform(10, 1, 3, 3), NONE))
 	end)
 
+	it("while the game moves a stop, any click moves that stop, whatever the modifiers (user, 2026-12-25)", function()
+		local ed = editor(nil, { mode = "MOVE_STOP", moving = 1 })
+		for _, mods in ipairs({ NONE, SHIFT, CTRL }) do
+			assert.are.same({ kind = "move", stop = 1 }, actions.resolve(ed, platform(30, 2, 1, 4), mods))
+			assert.are.same({ kind = "move", stop = 1 }, actions.resolve(ed, platform(10, 1, 2, 2), mods))
+			assert.are.same({ kind = "none", reason = "already" }, actions.resolve(ed, platform(10, 1, 1, 1), mods))
+		end
+		assert.are.same({ kind = "move", stop = 1, drop_alt = true }, actions.resolve(ed, platform(10, 1, 3, 3), NONE))
+	end)
+
 	it("a plain click on the selected stop's own platform removes the stop (user, 2026-12-01)", function()
 		assert.are.same({ kind = "remove", stop = 1 }, actions.resolve(editor(1), platform(10, 1, 1, 1), NONE))
 	end)

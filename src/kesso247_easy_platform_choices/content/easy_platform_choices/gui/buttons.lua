@@ -11,7 +11,7 @@
 -- buttons.master(draw_previous) -> the recipe that replaces LineVehicleManagerHudIconMaster
 -- buttons.window(draw_previous) -> the recipe that wraps ManagerWindowContent (the main-thread tick)
 -- buttons.row_layout(count)     -> {rows, per_row}, at most 6 per row
--- buttons.shows(mode, creating) -> whether the buttons show in this editor mode (spec "When the buttons show")
+-- buttons.shows(mode, creating, moving) -> whether the buttons show in this editor mode (spec "When the buttons show")
 -- buttons.plan(entries, prev)   -> which terminal icon draws which buttons (see there)
 local P = "kesso247_easy_platform_choices::/easy_platform_choices/gui/"
 local actions = require(P .. "actions.lua")
@@ -222,10 +222,11 @@ function buttons.plan_text(plan)
 	return table.concat(parts, " ")
 end
 
-function buttons.shows(mode, creating)
+function buttons.shows(mode, creating, moving)
 	local m = mode or {}
 	if m[1] == "SEGMENT" then return m[2] ~= -1 end
 	if m[1] == "MAIN" then return creating == true end
+	if m[1] == "MOVE_STOP" then return moving ~= nil end -- off for a waypoint
 	return false
 end
 
@@ -467,7 +468,7 @@ local function click(cp, p)
 	if debug then
 		log.say("click: platform " .. p.flat .. " (group " .. p.group .. " station " .. p.station .. " terminal "
 			.. p.terminal .. ") shift=" .. tostring(mods.shift) .. " ctrl=" .. tostring(mods.ctrl) .. " selected="
-			.. tostring(ed.selected) .. " -> " .. a.kind .. (a.reason and (" " .. a.reason) or ""))
+			.. tostring(ed.selected) .. " moving=" .. tostring(ed.moving) .. " -> " .. a.kind .. (a.reason and (" " .. a.reason) or ""))
 		log.say("click: before " .. path_text(ed))
 	end
 	if debug then
@@ -544,7 +545,7 @@ local function signature(cp, ikey, index)
 	local m = cp.getModeState() or {}
 	local ed = editor.snapshot(cp)
 	local c = ed.color
-	return tostring(m[1]) .. ":" .. tostring(type(m[2]) == "number" and m[2] or "") .. ":" .. tostring(ed.creating)
+	return tostring(m[1]) .. ":" .. tostring(type(m[2]) == "number" and m[2] or ed.moving or "") .. ":" .. tostring(ed.creating)
 		.. ":" .. (c and string.format("%.3f,%.3f,%.3f", c.r, c.g, c.b) or "-") .. ":" .. screen_version
 		.. ":" .. tostring(group ~= nil and index < 0 and terminal_icons_showing(group)) .. ":" .. tostring(owns_row(ikey))
 		.. ":" .. path_text(ed) .. ":" .. settings.revision()
@@ -568,7 +569,8 @@ local function register()
 					if opened[p.group] then opened[p.group].hovering = true end
 					seen[key_of(p)] = p
 					update_screen()
-					cp.addStopHoveredStationRef:set(actions.details(p))
+					-- the panel previews this as a stop to add, so not while the game moves one
+					if (cp.getModeState() or {})[1] ~= "MOVE_STOP" then cp.addStopHoveredStationRef:set(actions.details(p)) end
 				elseif evt.type == api.gui.mouse.Event.Type.Exited then
 					if opened[p.group] then opened[p.group].hovering, opened[p.group].left = false, frame end
 					cp.addStopHoveredStationRef:set(nil)
@@ -683,7 +685,8 @@ local function register()
 		local line_util = require("::/gui/line_vehicle_mgmt/line_util.tl")
 		local m = cp.getModeState() or {}
 		local ed = editor.snapshot(cp)
-		if not buttons.shows(m, ed.creating) then return nil end
+		if m[1] == "MOVE_STOP" and ed.moving == nil then log.once("moving, but no stop to move: no buttons") end
+		if not buttons.shows(m, ed.creating, ed.moving) then return nil end
 		local d = line_util.convertDetails(hip.entity, hip.details)
 		local st = d and d.station
 		if st == nil or st.stationGroup == nil then return nil end

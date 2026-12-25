@@ -75,7 +75,7 @@ Decided after the probe (build 40444, `.planning/01-probe-results.md`): far out,
 Builder check finding: the same map-icon recipe is used in several editor modes (`getModeState()[1]`). Decided (Claude's call):
 
 - **SEGMENT** (a line is open in the editor): buttons on, filtered to the line's carrier, in the line's colour.
-- **MOVE_STOP** (the game's own stop-move mode, entered from its stop-number buttons): our buttons stay off. The game's own behaviour there is untouched.
+- **MOVE_STOP** (the game's own stop-move mode, entered from its stop-number buttons): buttons on (user, 2026-12-25; off before). A click on any platform moves that stop there and selects it, with or without a modifier. Off while a waypoint is moved. The game's own station click there is untouched.
 - **MAIN while creating a new line** (`creatingNewLineState` true): buttons on for every station; a click calls the game's `newLine(details, …)` exactly as its own station click does, and the editor then moves to SEGMENT. Filtered by carrier once the line has one.
 - **MAIN otherwise** (vehicle management) and **SEND_TO_LINE**: buttons off, to keep vehicle management uncluttered.
 

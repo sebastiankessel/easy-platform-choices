@@ -186,6 +186,11 @@ describe("look.button", function()
 		assert.are.equal(2, #none.tooltip)
 	end)
 
+	it("only says what a click does while the game moves a stop: the modifiers change nothing", function()
+		local b = look.button(editor({ mode = "MOVE_STOP", moving = 1 }), platform(30, 1, 1, 1), {})
+		assert.are.same({ { label = "epc_tip_click", text = "epc_tip_shift_move" } }, b.tooltip)
+	end)
+
 	it("names the stop a click removes", function()
 		local b = look.button(editor({ selected = 1 }), platform(10, 1, 1, 1), {})
 		assert.are.same({ label = "epc_tip_click", text = "epc_tip_remove", stop = 1 }, b.tooltip[1])

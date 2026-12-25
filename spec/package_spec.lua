@@ -63,12 +63,16 @@ describe("modinfo.json", function()
 	end)
 	-- mod.io joins the languages into one text, so every language's description ends with a divider line.
 	-- A changelog is optional, but once there is one, every language has it, just before the divider: an <h4>
-	-- heading in caps, then "<p><strong>vX.Y</strong></p>" with a <ul> of bullets, newest first. The newest one is
-	-- the version in the name.
+	-- heading in caps, then "<p><strong>vX.Y.Z (type)</strong></p>" with a <ul> of bullets. Only the latest version is
+	-- listed, with its type (Seb, 2026-12-24); the name shows its vX.Y.
 	local DIVIDER = "<p>----------</p>"
 	local CHANGELOG = { en = "CHANGELOG", es = "REGISTRO DE CAMBIOS", de = "ÄNDERUNGEN", zh_CN = "更新日志" }
+	local TYPES = { -- major, minor, patch
+		en = { "major", "minor", "patch" }, es = { "mayor", "menor", "parche" },
+		de = { "Major", "Minor", "Patch" }, zh_CN = { "主版本", "次版本", "补丁" },
+	}
 	it("ends every language's description with a divider, after a changelog in every language or in none", function()
-		local version = info.name:match("%((v%d+%.%d+[%.%d]*)%)$")
+		local version = info.name:match("%((v%d+%.%d+)%)$")
 		assert.is_truthy(version, "no (vX.Y) at the end of the name: " .. info.name)
 		local descriptions = { en = info.description }
 		for lang, loc in pairs(info.localization or {}) do
@@ -84,8 +88,13 @@ describe("modinfo.json", function()
 			local changelog = body:match("<h4>" .. CHANGELOG[lang] .. "</h4>(.*)$")
 			if changelog then
 				table.insert(with, lang)
-				local newest = changelog:match("^<p><strong>(v[%d%.]+)</strong></p><ul><li>")
-				assert.are.equal(version, newest, lang .. ": newest changelog entry")
+				local latest, kind = changelog:match("^<p><strong>(v%d+%.%d+%.%d+) %(([^<]+)%)</strong></p><ul><li>")
+				assert.is_truthy(latest, lang .. ": no vX.Y.Z (type) entry")
+				assert.are.equal(version, latest:match("^v%d+%.%d+"), lang .. ": changelog version")
+				local n = latest:match("%.0%.0$") and 1 or latest:match("%.0$") and 2 or 3
+				assert.are.equal(TYPES[lang][n], kind, lang .. ": release type")
+				local _s, count = changelog:gsub("<strong>v%d", "")
+				assert.are.equal(1, count, lang .. ": versions listed")
 			else
 				table.insert(without, lang)
 			end
