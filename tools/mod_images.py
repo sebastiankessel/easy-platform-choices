@@ -30,7 +30,6 @@ SHOT = {
     "map-crop": ("Same shot as map.png, cropped to the map with 3 stations", 920 / 520, None),
     "bus-stop": ("One bus stop, zoomed in", 1.6, None),
     "states": ("Train station: used, alternative, free and no-entry platforms", 1.17, None),
-    "hide": ("Same station, Hide unusable platforms: On", 3.1, None),
     "zoomed-out": ("Numbered mini buttons", 2.3, None),
 }
 # cut out of a screenshot: name -> (file, crop, the clicked button to outline or None), both boxes in its pixels
@@ -40,6 +39,7 @@ CUT = {
     "undo-before": ("station-alts", (212, 460, 1663, 893), (1200, 702, 1340, 792)),
     "undo-after": ("station-free", (261, 510, 1446, 864), None),
     "states-row": ("states", (60, 146, 943, 431), None),
+    "hide": ("hidden", (55, 207, 982, 506), None),
     "states-tile": ("states", (138, 145, 657, 465), None),
     "tooltip": ("station-free", (261, 284, 2132, 1134), None),
 }

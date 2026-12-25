@@ -32,4 +32,4 @@ change while the game runs.
 | `map` | A bus line with 4 stops, Line Manager open, 3 or more stations in view. `map-crop` is cut from it. |
 | `bus-stop` | One bus stop of that line, zoomed in, both platforms. |
 | `states` (done) | A train station with a platform the line uses, an alternative and no-entry ones; the free one is the stop at the top right. |
-| `hide` | The view of `states`, Hide unusable platforms on. |
+| `hidden` (done) | The station of `states` with Hide unusable platforms on. |
