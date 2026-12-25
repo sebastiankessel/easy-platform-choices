@@ -1,17 +1,12 @@
--- settings with Mod Settings (tuatara_mod_settings): the page in its hub, switching while the game runs, and the
--- switches kept in the save (settings.lua's header).
-local fake_react = require("fake_react")
-
+-- settings: switching while the game runs (the settings window), and the switches kept in the save (settings.lua's
+-- header).
 local OWN = "kesso247_easy_platform_choices"
 
-local settings, react, saved, writes
+local settings, saved, writes
 
 local function setup()
 	mock.reset()
 	unload_mod()
-	react = fake_react.new().react
-	GAME_MODULES = {}
-	GAME_MODULES["::/gui/main/react.lua"] = react
 	saved, writes = nil, 0
 	api.gui = { game = {
 		getGuiSaveData = function(mod)
@@ -26,79 +21,31 @@ local function setup()
 	settings = load_mod("settings")
 end
 
--- the page's setting with this key
-local function setting(page, key)
-	for _i, s in ipairs(page.settings) do
-		if s.key == key then return s end
-	end
-	error("no setting " .. key)
-end
-
-describe("settings.register", function()
-	before_each(setup)
-
-	it("puts the page in Mod Settings' hub when that mod is in the game", function()
-		mock.mod_params({ tuatara_mod_settings = { settingsButton = 2 }, [OWN] = {} })
-		assert.is_true(settings.register())
-		local hub = react.tuataraModSettings
-		assert.are.equal(1, hub.apiVersion)
-		assert.are.equal(1, hub.revision)
-		local page = hub.pages[OWN]
-		assert.are.equal(OWN, page.modId)
-		assert.are.equal("Easy Platform Choices", page.name())
-		local keys = {}
-		for _i, s in ipairs(page.settings) do keys[#keys + 1] = s.key .. ":" .. s.kind end
-		assert.are.same({ "epc_ctrl:toggle", "epc_shift:toggle", "epc_before:toggle", "epc_all:choice", "epc_undo:toggle",
-			"epc_track_side:choice", "epc_goods:toggle", "epc_hide:toggle", "epc_size:choice", "epc_symbols:toggle",
-			"epc_debug:toggle" }, keys)
-	end)
-
-	it("joins a hub another mod made, once however often it is called", function()
-		mock.mod_params({ tuatara_mod_settings = {} })
-		local other = {}
-		react.tuataraModSettings = { apiVersion = 1, pages = { other_mod = other }, revision = 4 }
-		settings.register()
-		settings.register()
-		local hub = react.tuataraModSettings
-		assert.are.equal(other, hub.pages.other_mod)
-		assert.is_truthy(hub.pages[OWN])
-		assert.are.equal(5, hub.revision)
-	end)
-
-	it("writes nothing onto the game's react module without Mod Settings", function()
-		mock.mod_params({ [OWN] = {} })
-		assert.is_false(settings.register())
-		assert.is_nil(rawget(react, "tuataraModSettings"))
-	end)
-end)
-
-describe("settings switched in Mod Settings' window", function()
+describe("settings switched in the window", function()
 	before_each(setup)
 
 	it("shows the values from the mod settings, the clicks On at value 1", function()
 		mock.mod_params({ [OWN] = { epc_ctrl = 2, epc_shift = 1, epc_track_side = 3, epc_debug = 2 } })
-		local page = settings.page()
-		assert.is_false(setting(page, "epc_ctrl").get())
-		assert.is_true(setting(page, "epc_shift").get())
-		assert.are.equal(3, setting(page, "epc_track_side").get())
-		assert.is_true(setting(page, "epc_debug").get())
+		assert.are.equal(2, settings.current("epc_ctrl"))
+		assert.are.equal(1, settings.current("epc_shift"))
+		assert.are.equal(3, settings.current("epc_track_side"))
+		assert.are.equal(2, settings.current("epc_debug"))
 	end)
 
 	it("switches each setting at once and bumps the revision", function()
 		mock.mod_params({ [OWN] = {} })
-		local page = settings.page()
 		local before = settings.revision()
-		setting(page, "epc_ctrl").set(false)
-		setting(page, "epc_shift").set(false)
+		settings.switch("epc_ctrl", 2)
+		settings.switch("epc_shift", 2)
 		assert.are.same({ ctrl = false, shift = false, before = true }, settings.modifiers())
-		setting(page, "epc_track_side").set(3)
+		settings.switch("epc_track_side", 3)
 		assert.are.equal("left", settings.track_side())
-		setting(page, "epc_track_side").set(1)
+		settings.switch("epc_track_side", 1)
 		assert.is_nil(settings.track_side())
-		setting(page, "epc_debug").set(true)
+		settings.switch("epc_debug", 2)
 		assert.is_true(settings.debug())
 		assert.is_truthy(settings.revision() > before)
-		setting(page, "epc_ctrl").set(true)
+		settings.switch("epc_ctrl", 1)
 		assert.is_true(settings.modifiers().ctrl)
 	end)
 
@@ -184,20 +131,6 @@ describe("settings with the load after a switch", function()
 	end)
 end)
 
-describe("settings.register with another react module loaded", function()
-	before_each(setup)
-	after_each(function() _ug_loadedModules = nil end) -- luacheck: ignore 111
-
-	it("joins the hub where Mod Settings made it", function()
-		mock.mod_params({ tuatara_mod_settings = {} })
-		local other, game = {}, { tuataraModSettings = { apiVersion = 1, pages = {}, revision = 0 } }
-		_ug_loadedModules = { ["othermod::/gui/main/react.lua"] = other, ["::/gui/main/react.lua"] = game } -- luacheck: ignore 111
-		assert.is_true(settings.register())
-		assert.is_truthy(game.tuataraModSettings.pages[OWN])
-		assert.is_nil(other.tuataraModSettings)
-	end)
-end)
-
 describe("the v1.3 settings", function()
 	before_each(setup)
 
@@ -225,21 +158,19 @@ describe("the v1.3 settings", function()
 		assert.is_nil(settings.alternatives())
 	end)
 
-	it("have the same keys, values and defaults in mod.json and in Mod Settings' window", function()
+	it("have the same keys, values and defaults in mod.json and in the window", function()
 		mock.mod_params(false)
 		local params = require("json").read("src/" .. OWN .. "/mod.json").params
-		local page = settings.page().settings
-		assert.are.equal(#params, #page)
+		local list = settings.list()
+		assert.are.equal(#params, #list)
 		for i, param in ipairs(params) do
-			local s = page[i]
+			local s = list[i]
 			assert.are.equal(param.key, s.key)
-			local value = param.defaultIndex + 1
-			if s.kind == "toggle" then
-				assert.are.equal(2, #param.values)
-				assert.are.equal(param.values[value] == "On", s.get())
-			else
-				assert.are.equal(#param.values, #s.choices)
-				assert.are.equal(value, s.get())
+			assert.are.equal(param.defaultIndex + 1, settings.current(s.key))
+			assert.are.equal(#param.values, #s.options)
+			for _i, option in ipairs(s.options) do
+				if option.label == "epc_ms_on" then assert.are.equal("On", param.values[option.value]) end
+				if option.label == "epc_ms_off" then assert.are.equal("Off", param.values[option.value]) end
 			end
 		end
 	end)
