@@ -165,7 +165,7 @@ describe("look.button", function()
 	end)
 
 	it("lists what a click, a Shift+click and a Ctrl+click do, one line each (user, 2026-12-01)", function()
-		local b = look.button(editor({ selected = 4 }), platform(10, 1, 3, 3), { ctrl = true, shift = true })
+		local b = look.button(editor({ selected = 4 }), platform(10, 1, 3, 3), { ctrl = true, shift = true, before = false })
 		assert.are.same({
 			{ label = "epc_tip_click", text = "epc_tip_insert" },
 			{ label = "epc_tip_shift", text = "epc_tip_shift_move" },
@@ -178,9 +178,10 @@ describe("look.button", function()
 	end)
 
 	it("leaves out switched-off modifiers, and Shift when no stop is selected", function()
-		local b = look.button(editor({ selected = 4 }), platform(10, 1, 3, 3), { ctrl = false, shift = false })
+		local b = look.button(editor({ selected = 4 }), platform(10, 1, 3, 3),
+			{ ctrl = false, shift = false, before = false })
 		assert.are.equal(1, #b.tooltip)
-		local none = look.button(editor(), platform(10, 1, 3, 3), {})
+		local none = look.button(editor(), platform(10, 1, 3, 3), { before = false })
 		assert.are.equal("epc_tip_click", none.tooltip[1].label)
 		assert.are.equal("epc_tip_ctrl", none.tooltip[2].label)
 		assert.are.equal(2, #none.tooltip)
@@ -189,6 +190,42 @@ describe("look.button", function()
 	it("only says what a click does while the game moves a stop: the modifiers change nothing", function()
 		local b = look.button(editor({ mode = "MOVE_STOP", moving = 1 }), platform(30, 1, 1, 1), {})
 		assert.are.same({ { label = "epc_tip_click", text = "epc_tip_shift_move" } }, b.tooltip)
+	end)
+
+	it("says before which stop a Ctrl+Shift+click adds one", function()
+		local b = look.button(editor({ selected = 4 }), platform(30, 1, 1, 1), {})
+		assert.are.same({ label = "epc_tip_ctrl_shift", text = "epc_tip_before", stop = 4 }, b.tooltip[#b.tooltip])
+	end)
+
+	it("in colour-blind mode marks a stop's platform with a check and outlines alternatives in white", function()
+		local main = look.button(editor(), platform(20, 1, 1, 1), {}, true)
+		assert.are.equal("check", main.symbol)
+		local alt = look.button(editor(), platform(10, 1, 2, 2), {}, true)
+		assert.is_nil(alt.symbol)
+		assert.are.same(WHITE, alt.ring)
+		local free = look.button(editor(), platform(30, 1, 1, 1), {}, true)
+		assert.is_nil(free.symbol)
+		local plain = look.button(editor(), platform(20, 1, 1, 1), {})
+		assert.is_nil(plain.symbol)
+		assert.is_true(main.key ~= plain.key)
+		local pill = look.pill(editor(), { platform(20, 1, 1, 1), platform(20, 1, 2, 2) }, true)
+		assert.are.same(WHITE, pill.tiles[1].fill)
+		assert.are.same(DARK, pill.tiles[1].text)
+		assert.are.same(GREY, pill.tiles[2].fill)
+	end)
+
+	it("hides unusable platforms only when asked, never one the line uses or the undo button's", function()
+		local bad = { usable = false, reason = "cargo" }
+		local list = { platform(10, 1, 1, 1, bad), platform(10, 1, 2, 2, bad), platform(10, 1, 3, 3, bad),
+			platform(10, 1, 4, 4, bad), platform(10, 1, 5, 5) }
+		local function flats(l)
+			local out = {}
+			for i, p in ipairs(l) do out[i] = p.flat end
+			return out
+		end
+		assert.are.same({ 1, 2, 3, 4, 5 }, flats(look.visible(editor(), list, false)))
+		assert.are.same({ 1, 2, 5 }, flats(look.visible(editor(), list, true)))
+		assert.are.same({ 1, 2, 4, 5 }, flats(look.visible(editor(), list, true, 4)))
 	end)
 
 	it("names the stop a click removes", function()

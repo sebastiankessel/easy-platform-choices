@@ -48,7 +48,9 @@ describe("settings.register", function()
 		assert.are.equal("Easy Platform Choices", page.name())
 		local keys = {}
 		for _i, s in ipairs(page.settings) do keys[#keys + 1] = s.key .. ":" .. s.kind end
-		assert.are.same({ "epc_ctrl:toggle", "epc_shift:toggle", "epc_track_side:choice", "epc_debug:toggle" }, keys)
+		assert.are.same({ "epc_ctrl:toggle", "epc_shift:toggle", "epc_before:toggle", "epc_all:choice", "epc_undo:toggle",
+			"epc_track_side:choice", "epc_goods:toggle", "epc_hide:toggle", "epc_size:choice", "epc_symbols:toggle",
+			"epc_debug:toggle" }, keys)
 	end)
 
 	it("joins a hub another mod made, once however often it is called", function()
@@ -88,7 +90,7 @@ describe("settings switched in Mod Settings' window", function()
 		local before = settings.revision()
 		setting(page, "epc_ctrl").set(false)
 		setting(page, "epc_shift").set(false)
-		assert.are.same({ ctrl = false, shift = false }, settings.modifiers())
+		assert.are.same({ ctrl = false, shift = false, before = true }, settings.modifiers())
 		setting(page, "epc_track_side").set(3)
 		assert.are.equal("left", settings.track_side())
 		setting(page, "epc_track_side").set(1)
@@ -193,5 +195,52 @@ describe("settings.register with another react module loaded", function()
 		assert.is_true(settings.register())
 		assert.is_truthy(game.tuataraModSettings.pages[OWN])
 		assert.is_nil(other.tuataraModSettings)
+	end)
+end)
+
+describe("the v1.3 settings", function()
+	before_each(setup)
+
+	it("have the defaults Seb asked for", function()
+		mock.mod_params(false)
+		assert.are.equal("same", settings.alternatives())
+		assert.is_true(settings.undo())
+		assert.is_true(settings.goods())
+		assert.is_false(settings.hide_unusable())
+		assert.are.equal("normal", settings.size())
+		assert.is_false(settings.symbols())
+	end)
+
+	it("read the player's choices", function()
+		mock.mod_params({ [OWN] = { epc_before = 2, epc_all = 3, epc_undo = 2, epc_goods = 2, epc_hide = 2, epc_size = 3,
+			epc_symbols = 2 } })
+		assert.is_false(settings.modifiers().before)
+		assert.are.equal("all", settings.alternatives())
+		assert.is_false(settings.undo())
+		assert.is_false(settings.goods())
+		assert.is_true(settings.hide_unusable())
+		assert.are.equal("large", settings.size())
+		assert.is_true(settings.symbols())
+		settings.switch("epc_all", 1)
+		assert.is_nil(settings.alternatives())
+	end)
+
+	it("have the same keys, values and defaults in mod.json and in Mod Settings' window", function()
+		mock.mod_params(false)
+		local params = require("json").read("src/" .. OWN .. "/mod.json").params
+		local page = settings.page().settings
+		assert.are.equal(#params, #page)
+		for i, param in ipairs(params) do
+			local s = page[i]
+			assert.are.equal(param.key, s.key)
+			local value = param.defaultIndex + 1
+			if s.kind == "toggle" then
+				assert.are.equal(2, #param.values)
+				assert.are.equal(param.values[value] == "On", s.get())
+			else
+				assert.are.equal(#param.values, #s.choices)
+				assert.are.equal(value, s.get())
+			end
+		end
 	end)
 end)

@@ -12,24 +12,45 @@ local SURFACE = { fileName = GUI .. "epc_square.tga", horizontal = { 0, 2, 6, 8 
 -- screen pixels at 2x (R6: 1 was a little too thin), coloured by borderColor
 local FRAME = { fileName = GUI .. "epc_frame.tga", horizontal = { 0, 1, 7, 8 }, vertical = { 0, 1, 7, 8 } }
 
+-- the "Button size" setting (buttons.SCALE in buttons.lua)
+local SCALE = { small = 0.8, normal = 1, large = 1.3 }
+local function scaled(n, f) return math.floor(n * f + 0.5) end
+
 function data()
 	local result = {}
 	local a = ssu.makeAdder(result)
-	a("R::EpcPlatformButton Button!epc-btn", {
-		backgroundImage1 = SURFACE,
-		backgroundColor1 = { 0.31, 0.35, 0.39, 0.94 },
-		padding = { 2, 6, 2, 6 },
-		minSize = { 46, 34 },
-		maxSize = { 120, 52 },
-		margin = { 1, 1, 1, 1 },
-	})
-	a("R::EpcPlatformButton Button!epc-ring", { borderImage = FRAME })
-	a("R::EpcPlatformButton BoxLayout!epc-line", { gravity = { 0.5, 0.5 } })
-	a("R::EpcPlatformButton TextView!epc-num", { color = { 1, 1, 1, 1 }, textAlignment = { 0.5, 0.5 }, gravity = { 0.5, 0.5 } })
-	a("R::EpcPlatformButton TextView!epc-mark", { color = { 1, 1, 1, 1 }, margin = { 0, 0, 0, 3 }, gravity = { 0.5, 0.5 } })
-	a("R::EpcPlatformButton TextView!epc-len", { color = { 1, 1, 1, 1 }, fontSize = 11, textAlignment = { 0.5, 0.5 },
-		gravity = { 0.5, 0.5 } })
-	a("R::EpcPlatformButton ImageView!epc-arrow", { size = { 18, 18 }, margin = { 0, 0, 0, 4 }, gravity = { 0.5, 0.5 } })
+	-- the platform buttons, and the row's other buttons ("+3 alt", undo) in the same shape
+	for _, recipe in ipairs({ "R::EpcPlatformButton ", "R::EpcRowButton " }) do
+		a(recipe .. "Button!epc-btn", {
+			backgroundImage1 = SURFACE,
+			backgroundColor1 = { 0.31, 0.35, 0.39, 0.94 },
+			margin = { 1, 1, 1, 1 },
+		})
+		a(recipe .. "Button!epc-ring", { borderImage = FRAME })
+		a(recipe .. "BoxLayout!epc-line", { gravity = { 0.5, 0.5 } })
+		a(recipe .. "TextView!epc-num", { color = { 1, 1, 1, 1 }, textAlignment = { 0.5, 0.5 }, gravity = { 0.5, 0.5 } })
+		a(recipe .. "TextView!epc-mark", { color = { 1, 1, 1, 1 }, margin = { 0, 0, 0, 3 }, gravity = { 0.5, 0.5 } })
+		a(recipe .. "TextView!epc-num-small", { fontSize = 13 })
+		a(recipe .. "TextView!epc-num-large", { fontSize = 24 })
+		for size, f in pairs(SCALE) do
+			a(recipe .. "Button!epc-btn-" .. size, {
+				padding = { 2, scaled(6, f), 2, scaled(6, f) },
+				minSize = { scaled(46, f), scaled(34, f) },
+				maxSize = { scaled(120, f), scaled(52, f) },
+			})
+			a(recipe .. "TextView!epc-len-" .. size, { color = { 1, 1, 1, 1 }, fontSize = scaled(11, f),
+				textAlignment = { 0.5, 0.5 }, gravity = { 0.5, 0.5 } })
+			a(recipe .. "TextView!epc-extra-" .. size, { color = { 1, 1, 1, 1 }, fontSize = scaled(14, f),
+				textAlignment = { 0.5, 0.5 }, gravity = { 0.5, 0.5 } })
+			a(recipe .. "ImageView!epc-arrow-" .. size, { size = { scaled(18, f), scaled(18, f) },
+				margin = { 0, 0, 0, 4 }, gravity = { 0.5, 0.5 } })
+			a(recipe .. "ImageView!epc-lead-" .. size, { size = { scaled(18, f), scaled(18, f) }, -- before the number
+				margin = { 0, 4, 0, 0 }, gravity = { 0.5, 0.5 } })
+			a(recipe .. "ImageView!epc-only-" .. size, { size = { scaled(20, f), scaled(20, f) }, gravity = { 0.5, 0.5 } })
+			a(recipe .. "ImageView!epc-goods-" .. size, { size = { scaled(14, f), scaled(14, f) },
+				margin = { 0, 2, 0, 2 }, gravity = { 0.5, 0.5 } })
+		end
+	end
 	-- a collapsed station far out (Task 8): a dark plate with one numbered mini button per platform, in the
 	-- buttons' own looks, and a caret under them (R4)
 	a("R::EpcPlatformPill Button!epc-pill", {
@@ -42,14 +63,16 @@ function data()
 	a("R::EpcPlatformPill !epc-mini", {
 		backgroundImage1 = SURFACE,
 		padding = { 0, 0, 0, 0 },
-		minSize = { 20, 20 },
-		maxSize = { 20, 20 },
 		margin = { 0, 1, 0, 1 },
 	})
 	a("R::EpcPlatformPill !epc-mini-ring", { borderImage = FRAME })
 	-- the number fills its mini button, centred (R4: a narrower text box sat left or right in it)
-	a("R::EpcPlatformPill TextView!epc-mini-num", { fontSize = 12, minSize = { 20, 20 }, maxSize = { 20, 20 },
-		textAlignment = { 0.5, 0.5 }, gravity = { 0.5, 0.5 } })
+	for size, f in pairs(SCALE) do
+		local side = { scaled(20, f), scaled(20, f) }
+		a("R::EpcPlatformPill !epc-mini-" .. size, { minSize = side, maxSize = side })
+		a("R::EpcPlatformPill TextView!epc-mini-num-" .. size, { fontSize = scaled(12, f), minSize = side, maxSize = side,
+			textAlignment = { 0.5, 0.5 }, gravity = { 0.5, 0.5 } })
+	end
 	a("R::EpcPlatformPill TextView!epc-pill-more", { color = { 1, 1, 1, 1 }, margin = { 0, 0, 0, 3 }, gravity = { 0.5, 0.5 } })
 	a("R::EpcPlatformPill ImageView!epc-pill-caret", { color = { 1, 1, 1, 1 }, size = { 14, 8 }, margin = { 2, 0, 1, 0 },
 		gravity = { 0.5, 0 } })

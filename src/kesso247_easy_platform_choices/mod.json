@@ -27,6 +27,40 @@
             "defaultIndex": 0
         },
         {
+            "key": "epc_before",
+            "name": "Ctrl + Shift + click: insert before",
+            "tooltip": "On: Ctrl + Shift + click a platform to add a stop before the selected stop. If no stop is selected, it becomes the first stop. Off: Ctrl + Shift + click is a Ctrl + click.",
+            "uiType": "Button",
+            "values": [
+                "On",
+                "Off"
+            ],
+            "defaultIndex": 0
+        },
+        {
+            "key": "epc_all",
+            "name": "All platforms button",
+            "tooltip": "A button next to the platforms that adds the others as alternatives for the selected stop. Same direction: only platforms where vehicles stop in the same direction. Where the line turns round, it adds both directions. All platforms: both directions everywhere.",
+            "uiType": "Button",
+            "values": [
+                "Off",
+                "Same direction",
+                "All platforms"
+            ],
+            "defaultIndex": 1
+        },
+        {
+            "key": "epc_undo",
+            "name": "Undo button",
+            "tooltip": "On: after a click, a button at that station takes the click back. It remembers the last 10 clicks on the line.",
+            "uiType": "Button",
+            "values": [
+                "On",
+                "Off"
+            ],
+            "defaultIndex": 0
+        },
+        {
             "key": "epc_track_side",
             "name": "Two-way tracks: direction",
             "tooltip": "For train and metro stops whose track runs both ways. Off: no direction arrow. Right-hand or Left-hand: the arrow assumes trains keep to that side.",
@@ -37,6 +71,51 @@
                 "Left-hand"
             ],
             "defaultIndex": 1
+        },
+        {
+            "key": "epc_goods",
+            "name": "Passenger and cargo icons",
+            "tooltip": "On: each button shows if the platform is for passengers, cargo or both.",
+            "uiType": "Button",
+            "values": [
+                "On",
+                "Off"
+            ],
+            "defaultIndex": 0
+        },
+        {
+            "key": "epc_hide",
+            "name": "Hide unusable platforms",
+            "tooltip": "On: platforms that the line cannot use get no button. Platforms that the line already uses always keep theirs.",
+            "uiType": "Button",
+            "values": [
+                "Off",
+                "On"
+            ],
+            "defaultIndex": 0
+        },
+        {
+            "key": "epc_size",
+            "name": "Button size",
+            "tooltip": "The size of the platform buttons on the map.",
+            "uiType": "Button",
+            "values": [
+                "Small",
+                "Normal",
+                "Large"
+            ],
+            "defaultIndex": 1
+        },
+        {
+            "key": "epc_symbols",
+            "name": "Colour-blind mode",
+            "tooltip": "On: a check mark shows the platform a stop uses, and alternatives have a white outline. Zoomed out, the platform a stop uses is white.",
+            "uiType": "Button",
+            "values": [
+                "Off",
+                "On"
+            ],
+            "defaultIndex": 0
         },
         {
             "key": "epc_debug",
@@ -56,7 +135,7 @@
     "preRunScript": {
         "fileName": ""
     },
-    "revision": 15,
+    "revision": 16,
     "runScript": {
         "fileName": ""
     },

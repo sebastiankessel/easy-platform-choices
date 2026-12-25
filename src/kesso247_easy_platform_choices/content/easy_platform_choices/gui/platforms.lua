@@ -8,6 +8,8 @@
 --             The screen angle is the caller's: it follows the camera and can only be read on the main thread.
 --   street    true for a road stop's stopping point (the buttons lay those out by it, not by the icon)
 --   assumed   true when the direction is the player's "Two-way tracks" setting, not the track's (v1.1)
+--   goods     {passengers, cargo}: what the terminal loads or unloads (booleans)
+--   either_way true for harbours and airports, where the stopping direction means nothing
 --   length    the platform length (rail only), as line_util.getTerminalLength computes it
 --   usable    false when the line can't use it; reason "cargo" (neither loads nor unloads what the line
 --             carries) or "too_short" (the game's checkLineStopForVehicleOverlength)
@@ -219,7 +221,9 @@ function platforms.list(group, ed)
 			local carriers = carriers_of(group, si, ti)
 			if matches(carriers, ed.carriers) then
 				local p = { group = group, station = si, terminal = ti, flat = flat, entity = station, carriers = carriers,
-					arrow = "none", usable = true }
+					arrow = "none", usable = true,
+					goods = { passengers = carries_passengers(t), cargo = carries_cargo(t) },
+					either_way = (carriers[carrier("WATER")] or carriers[carrier("AIR")]) and true or nil }
 				if road_like(carriers) then
 					local hok, tangent, pos = pcall(heading_of, t)
 					if hok and tangent then

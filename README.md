@@ -12,6 +12,10 @@ side of the road.
 - Shift + click a platform to move the selected stop to it. The stop order does not change.
 - When you move a stop with the game's own stop-number button, click a platform to move the stop to it.
 - Ctrl + click a platform to add or remove an alternative platform.
+- Ctrl + Shift + click a platform to add a stop before the selected stop, or a new first stop if none is selected.
+- Click "+3 alt" next to the platforms to add the others as alternatives. It adds only platforms in the same
+  direction, except where the line turns round (the stops before and after are at the same station).
+- Click the undo arrow to take back your last click on a platform button. It goes back up to 10 clicks on the line.
 
 Put the mouse on a button to see what each click does. Far out on the map, a station with several platforms shows
 small numbered buttons. Put the mouse on them to open the row.
@@ -21,6 +25,14 @@ small numbered buttons. Put the mouse on them to open the row.
 Use the gear next to the mod in the mod list.
 
 - **Ctrl + click** and **Shift + click**: On or Off. Off makes it a normal click.
+- **Ctrl + Shift + click**: On or Off. Off makes it a Ctrl + click.
+- **All platforms button** ("+3 alt"): Same direction (default), All platforms or Off.
+- **Undo button**: On or Off.
+- **Two-way tracks**: which side trains keep to, for the direction arrows and the same-direction choice.
+- **Passenger and cargo icons**: On or Off.
+- **Hide unusable platforms**: Off or On.
+- **Button size**: Small, Normal or Large.
+- **Colour-blind mode**: Off or On. A check mark shows the platform a stop uses; alternatives get a white outline.
 - **Debug log**: On writes each click to the game log. Use it to report a problem.
 
 ## Install

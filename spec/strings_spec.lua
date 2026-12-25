@@ -9,6 +9,7 @@ local LANGS = { "en", "de", "fr", "it", "es", "nl", "ja", "ko", "pl", "pt_BR", "
 local DYNAMIC = {
 	"epc_tip_cargo", "epc_tip_too_short", "epc_tip_already", "epc_tip_no_line",
 	"epc_err_no_line", "epc_err_no_stop", "epc_err_other_station", "epc_err_is_main", "epc_err_last_stop",
+	"epc_err_no_direction", -- actions.alternatives' reason
 }
 
 -- every "epc_..." string literal in the mod's Lua files

@@ -30,6 +30,23 @@
   with a caret; hover one to open its row, move away and it folds back. One-platform stations keep their button.
 - The game's own behaviour is untouched: Scramjet's plate, a normal station click, the stop-move mode.
 
+## v1.3 checks
+
+- **Insert before**: Ctrl + Shift + click with stop 2 selected puts the new stop at 2. With no stop selected, it is the
+  new stop 1.
+- **"+n alt"**: select a stop in the middle of a line at a station with several platforms. The tooltip lists the
+  platforms; the arrows on them point the same way as on the stop's own. Click: all become alternatives at once. At an
+  end of an out-and-back line it offers both directions. Set "All platforms button" to All platforms: both directions
+  everywhere. Set "Two-way tracks" to Off: a train stop says that the direction is not known.
+- **Undo**: remove a stop, wait half a second, click the arrow: the stop is back with its alternatives, cargo and
+  waiting time, and selected. Do it after add, move, alternative and "+n alt" too, and several times in a row.
+  Change the line in the game's window after a click: the arrow goes away.
+- **Icons**: passenger, cargo and mixed platforms show the right ones; train platforms keep their length beside them.
+- **Hide unusable platforms**: no-entry platforms go, in rows and zoomed out; one the line already uses stays.
+- **Button size**: small, normal, large, zoomed in and out; rows don't cover each other.
+- **Colour-blind mode**: check mark on a stop's platform, white outline on alternatives, white number tile zoomed out.
+- Each setting also switches in the Mod Settings window, at once.
+
 ## Task 7 findings (2026-12-01, build 40444)
 
 | # | Finding | Fix |

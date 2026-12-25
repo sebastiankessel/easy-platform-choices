@@ -5,6 +5,7 @@
 -- station entity). Action = { kind, stop, insert_after, add, drop_alt, reason }:
 --   new_line    cp.newLine
 --   add         cp.addStop after insert_after (nil = append)
+--               before = n: a new stop ahead of stop n (insert_after = n - 1; 0 = the line's new first stop)
 --   change_main cp.changeMainTerminal of stop
 --   move        cp.moveStop of stop, then select it again
 --   toggle_alt  cp.selectAlternativeTerminal of stop (add or remove)
@@ -29,6 +30,13 @@ local function is_alt(stop, p)
 		if a.station == p.station and a.terminal == p.terminal then return true end
 	end
 	return false
+end
+
+local function first_stop(ed)
+	for i, s in ipairs(ed.stops) do
+		if s then return i end
+	end
+	return nil
 end
 
 local function last_stop(ed)
@@ -57,8 +65,9 @@ local function onto(kind, n, stop, p)
 	return { kind = kind, stop = n }
 end
 
---- The action for a click on platform p. mods = {ctrl, shift} held at the click; enabled = {ctrl, shift} from
--- the mod's settings (nil or a nil field = on). A switched-off modifier counts as not held.
+--- The action for a click on platform p. mods = {ctrl, shift} held at the click; enabled = {ctrl, shift, before}
+-- from the mod's settings (nil or a nil field = on; before = Ctrl + Shift + click). A switched-off modifier counts
+-- as not held.
 function actions.resolve(ed, p, mods, enabled)
 	enabled = enabled or {}
 	local ctrl = mods.ctrl and enabled.ctrl ~= false
@@ -78,6 +87,14 @@ function actions.resolve(ed, p, mods, enabled)
 
 	local n = ed.selected
 	if n ~= nil and not ed.stops[n] then n = nil end -- stale: past the end, or a waypoint
+
+	-- a stop ahead of the selected one, or of the first when none is selected
+	if mods.ctrl and mods.shift and enabled.before ~= false then
+		local t = n or first_stop(ed)
+		if t == nil then return { kind = "none", reason = "no_stop" } end
+		if is_main(ed.stops[t], p) then return { kind = "none", reason = "already" } end -- twice in a row on one platform
+		return { kind = "add", insert_after = t - 1, before = t }
+	end
 
 	if ctrl then
 		local t = n or last_stop(ed)
@@ -110,6 +127,64 @@ function actions.resolve(ed, p, mods, enabled)
 	end
 
 	return { kind = "add" }
+end
+
+-- whether the line turns round at stop n: the stops before and after it (the line is a loop) are at the same
+-- station, as at both ends of an out-and-back line. Vehicles may then leave either way.
+local function turns_at(ed, n)
+	local groups, at = {}, nil
+	for i, s in ipairs(ed.stops) do
+		if s then
+			groups[#groups + 1] = s.group
+			if i == n then at = #groups end
+		end
+	end
+	if at == nil then return false end
+	return groups[(at - 2) % #groups + 1] == groups[at % #groups + 1]
+end
+
+local SAME_WAY = 0.5 -- cosine: directions less than 60 degrees apart are the same direction
+
+local function same_way(a, b)
+	local la, lb = math.sqrt(a.x * a.x + a.y * a.y), math.sqrt(b.x * b.x + b.y * b.y)
+	return la > 0 and lb > 0 and (a.x * b.x + a.y * b.y) / (la * lb) > SAME_WAY
+end
+
+local function same_goods(a, b)
+	if a == nil or b == nil then return true end
+	return (a.passengers and b.passengers) or (a.cargo and b.cargo) or false
+end
+
+--- The platforms of `list` (one station, platforms.list) that one click adds as alternatives to the selected stop:
+-- every platform the line can use that carries what the stop's own platform does. which = "all", or "same": only
+-- those where vehicles stop in the same direction as at the stop's own platform, except where the line turns round
+-- (Seb, 2026-12-25: most players keep vehicles in their direction of travel, except at end points). A platform
+-- whose direction isn't known is left out.
+-- Returns { stop, main, add = {Platform}, reason }, or nil when there is nothing to offer. reason "no_direction":
+-- the own platform's direction isn't known, so "same" can't choose and add is empty.
+function actions.alternatives(ed, list, which)
+	local n = ed.selected
+	local stop = n and ed.stops[n]
+	if not stop or ed.moving or which == nil then return nil end
+	local main, open = nil, {}
+	for _, p in ipairs(list) do
+		if is_main(stop, p) then main = p end
+	end
+	if main == nil then return nil end
+	for _, p in ipairs(list) do
+		if p ~= main and p.usable ~= false and not is_alt(stop, p) and same_goods(main.goods, p.goods) then
+			open[#open + 1] = p
+		end
+	end
+	if #open == 0 then return nil end
+	if which == "all" or main.either_way or turns_at(ed, n) then return { stop = n, main = main, add = open } end
+	if main.tangent == nil then return { stop = n, main = main, add = {}, reason = "no_direction" } end
+	local add = {}
+	for _, p in ipairs(open) do
+		if p.tangent and same_way(main.tangent, p.tangent) then add[#add + 1] = p end
+	end
+	if #add == 0 then return nil end
+	return { stop = n, main = main, add = add }
 end
 
 --- The game's LineUtil.StationSelectionDetails of platform p.
