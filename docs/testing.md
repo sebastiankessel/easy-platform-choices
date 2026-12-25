@@ -32,6 +32,8 @@
 
 ## v1.3 checks
 
+Passed in the game, reported by Seb on 2026-12-24 (v1.3.0, revision 16; tested from the shorter list on PR 23).
+
 - **Insert before**: Ctrl + Shift + click with stop 2 selected puts the new stop at 2. With no stop selected, it is the
   new stop 1.
 - **"+n alt"**: select a stop in the middle of a line at a station with several platforms. The tooltip lists the
