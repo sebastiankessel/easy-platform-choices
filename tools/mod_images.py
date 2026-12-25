@@ -41,6 +41,7 @@ CUT = {
     "alt-after": ("station-alts", (212, 460, 1353, 801), None),
     "undo-before": ("station-alts", (212, 460, 1663, 893), (1200, 702, 1340, 792)),
     "undo-after": ("station-free", (261, 510, 1446, 864), None),
+    "states-tile": ("states", (138, 145, 657, 465), None),
     "tooltip": ("station-free", (261, 284, 2132, 1134), None),
 }
 missing = []
@@ -177,7 +178,7 @@ def cover():
         d.text((120, y), text, font=body, fill=mt.SUB)
         y += 58
     rounded(bg, shot("map-crop").resize((920, 520), Image.LANCZOS), 940, 90)
-    for i, (name, text) in enumerate((("bus-stop", "Bus stops"), ("states", "Train platforms"), ("zoomed-out", "Zoomed out"))):
+    for i, (name, text) in enumerate((("bus-stop", "Bus stops"), ("states-tile", "Train platforms"), ("zoomed-out", "Zoomed out"))):
         tile = Image.new("RGB", (290, 190), UI_BG)
         im = fit(shot(name), 272, 168)
         tile.paste(im, ((290 - im.width) // 2, (190 - im.height) // 2))
