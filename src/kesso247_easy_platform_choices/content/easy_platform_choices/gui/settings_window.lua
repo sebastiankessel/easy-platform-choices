@@ -1,6 +1,7 @@
 --- The settings window (the toolbar button opens it): the settings in groups, a row for each with its values as
 -- buttons. Each row's buttons fill the same width, so they line up at both sides. A click applies at once;
--- settings.step keeps it in the save. What a setting does is in its tooltip.
+-- settings.step keeps it in the save. What a setting does is in its tooltip. A second tab, Help, says what each click
+-- and icon on the map does.
 --
 -- What the game does with sizes and alignment (learned in Line Name Studio): a layout ignores a size, a Component
 -- keeps it; an inline style has no gravity, so layouts carry classes (settings_window.css.lua).
@@ -23,6 +24,30 @@ local STRIP = { 0.157, 0.188, 0.216, 1 } -- a row's background
 local BUTTON_EXTRA = 16 -- a button is this much wider than the width it is given (measured in the game)
 local BUTTON_GAP = 4
 local MIN_BUTTON = 116 -- of a row with three values, all in
+
+local LABEL_GAP = 24
+
+-- the Help tab's rows: { label (a strings.json key), plain (a fixed text) or image (and its color), text, on (a
+-- function: false when the player switched it off) }
+local HELP = {
+	{ name = "epc_help_clicks", rows = {
+		{ label = "epc_tip_click", text = "epc_help_add" },
+		{ label = "epc_help_same_station", text = "epc_help_move" },
+		{ label = "epc_help_same_platform", text = "epc_help_remove" },
+		{ label = "epc_tip_shift", text = "epc_help_shift", on = function() return settings.modifiers().shift end },
+		{ label = "epc_tip_ctrl", text = "epc_help_ctrl", on = function() return settings.modifiers().ctrl end },
+		{ label = "epc_tip_ctrl_shift", text = "epc_help_before", on = function() return settings.modifiers().before end },
+		{ plain = "+3 alt", text = "epc_help_all", on = function() return settings.alternatives() ~= nil end },
+		{ image = "epc_undo.tga", text = "epc_tip_undo", on = settings.undo },
+	} },
+	{ name = "epc_help_icons", rows = {
+		{ image = "epc_arrow.tga", text = "epc_help_arrow" },
+		{ image = "epc_passenger.tga", text = "epc_help_passenger", on = settings.goods },
+		{ image = "epc_cargo.tga", text = "epc_help_cargo", on = settings.goods },
+		{ image = "epc_no_entry.tga", color = { 1, 0.45, 0.4, 1 }, text = "epc_help_no_entry" },
+		{ image = "epc_caret.tga", text = "epc_help_zoom" },
+	} },
+}
 
 local is_open, nonce = false, 0
 local Window
@@ -52,10 +77,21 @@ local function width_of(value)
 end
 window.width_of = width_of
 
--- the widths every row uses in the game's language: { label, buttons }
-local function measure(groups)
+-- a click's name without the colon the map's tooltips end it with
+local function name_of(item)
+	return item.plain or item.label and _(item.label):gsub("\194\160", " "):gsub("%s*:$", ""):gsub("：$", "") or ""
+end
+
+local function help_text(item)
+	if item.on and not item.on() then return _(item.text) .. " (" .. _("epc_ms_off") .. ")", MUTED end
+	return _(item.text), WHITE
+end
+
+-- the widths the rows use in the game's language: { label, buttons } for the settings and { name, text } for the
+-- help. Both kinds of row are equally wide, so the window keeps its size from tab to tab.
+local function measure()
 	local label, button = 0, MIN_BUTTON
-	for _i, group in ipairs(groups) do
+	for _i, group in ipairs(settings.groups()) do
 		for _j, setting in ipairs(group.settings) do
 			label = math.max(label, width_of(_(setting.name)))
 			for _k, option in ipairs(setting.options) do
@@ -64,7 +100,17 @@ local function measure(groups)
 		end
 	end
 	if button % 2 == 1 then button = button + 1 end -- so two buttons split the width evenly
-	return { label = label, buttons = 3 * button + 2 * BUTTON_GAP }
+	local buttons = 3 * button + 2 * BUTTON_GAP
+	local name, help = 0, 0
+	local off = width_of(" (" .. _("epc_ms_off") .. ")") -- room for it on every row: a switch must not move the window
+	for _i, group in ipairs(HELP) do
+		for _j, item in ipairs(group.rows) do
+			name = math.max(name, width_of(name_of(item)))
+			help = math.max(help, width_of(_(item.text)) + (item.on and off or 0))
+		end
+	end
+	local total = math.max(label + buttons, name + help)
+	return { label = total - buttons, buttons = buttons, name = name, text = total - name }
 end
 
 -- a block with a padding (a layout has none); padding = { top, right, bottom, left }
@@ -81,7 +127,7 @@ end
 
 local function row(setting, widths, changed)
 	local tooltip = _(setting.description)
-	local children = { text(_(setting.name), WHITE, tooltip, widths.label), gap(24, 1) }
+	local children = { text(_(setting.name), WHITE, tooltip, widths.label), gap(LABEL_GAP, 1) }
 	local now, count = settings.current(setting.key), #setting.options
 	local width = (widths.buttons - (count - 1) * BUTTON_GAP) / count - BUTTON_EXTRA
 	for i, option in ipairs(setting.options) do
@@ -102,22 +148,71 @@ local function row(setting, widths, changed)
 		children = children, meta = { class = "epc-set-row" } }, STRIP)
 end
 
-local Content = react.RegisterRecipe("Kesso247EasyPlatformChoicesSettings", function()
-	local version = react.useState(0) -- the only hook: set on a click, so the rows show the new value
-	local ok, node = pcall(function()
-		local groups = settings.groups()
-		local widths = measure(groups)
-		local rows = { text(_("epc_ms_hint"), MUTED) }
-		for _i, group in ipairs(groups) do
-			rows[#rows + 1] = gap(1, 14)
-			rows[#rows + 1] = text(_(group.name), AMBER)
-			rows[#rows + 1] = gap(1, 4)
-			for j, setting in ipairs(group.settings) do
-				if j > 1 then rows[#rows + 1] = gap(1, 2) end
-				rows[#rows + 1] = row(setting, widths, function() version:set(version:old() + 1) end)
-			end
+local function help_row(item, widths)
+	local first
+	if item.image then
+		-- the icon at the left of the names' width
+		first = builtin.BoxLayout{ orientation = builtin.type.Orientation.Horizontal, meta = { class = "epc-set-row" },
+			children = {
+				builtin.ImageView{ path = P .. item.image, scaling = builtin.type.ImageViewScaling.AutoFit,
+					meta = { styleSheet = styleutil.makeStyle{ size = { 18, 18 }, maxSize = { 18, 18 },
+						color = item.color or WHITE } } },
+				gap(widths.name - 18, 1),
+			} }
+	else
+		first = text(name_of(item), WHITE, nil, widths.name)
+	end
+	local value, color = help_text(item)
+	return block({ 7, 8, 7, 12 }, builtin.BoxLayout{ orientation = builtin.type.Orientation.Horizontal,
+		children = { first, gap(LABEL_GAP, 1), text(value, color, nil, widths.text) },
+		meta = { class = "epc-set-row" } }, STRIP)
+end
+
+-- a line of text, then the groups: a heading and the rows make_row(item) draws
+local function page(intro, groups, items, make_row)
+	local rows = { text(_(intro), MUTED) }
+	for _i, group in ipairs(groups) do
+		rows[#rows + 1] = gap(1, 14)
+		rows[#rows + 1] = text(_(group.name), AMBER)
+		rows[#rows + 1] = gap(1, 4)
+		for j, item in ipairs(group[items]) do
+			if j > 1 then rows[#rows + 1] = gap(1, 2) end
+			rows[#rows + 1] = make_row(item)
 		end
-		return vertical({ block({ 4, 16, 16, 16 }, vertical(rows)) })
+	end
+	return vertical(rows)
+end
+
+local function tab_button(label, on, pick)
+	return builtin.Button{
+		meta = { class = on and "epc-tab-on" or "epc-tab" },
+		content = text(_(label), on and WHITE or MUTED),
+		onClick = pick,
+	}
+end
+
+local Content = react.RegisterRecipe("Kesso247EasyPlatformChoicesSettings", function()
+	-- the hooks, always both: version is set on a click, so the rows show the new value
+	local version = react.useState(0)
+	local help = react.useState(false)
+	local ok, node = pcall(function()
+		local widths = measure()
+		local show_help = help:old()
+		local tabs = builtin.BoxLayout{ orientation = builtin.type.Orientation.Horizontal,
+			meta = { class = "epc-set-row" }, children = {
+				tab_button("epc_ms_tab_settings", not show_help, function() help:set(false) end),
+				gap(4, 1),
+				tab_button("epc_ms_tab_help", show_help, function() help:set(true) end),
+			} }
+		local body
+		if show_help then
+			body = page("epc_help_intro", HELP, "rows", function(item) return help_row(item, widths) end)
+		else
+			body = page("epc_ms_hint", settings.groups(), "settings", function(setting)
+				return row(setting, widths, function() version:set(version:old() + 1) end)
+			end)
+		end
+		return vertical({ block({ 4, 16, 16, 16 }, vertical({ tabs, gap(1, 10), body })) })
 	end)
 	if ok then return node end
 	log.once("settings window failed: " .. tostring(node))

@@ -46,10 +46,15 @@ local function setup()
 	GAME_MODULES["::/gui/main/game_react_globals.tl"] = { getDefaultWindowApi = function() return windows.api end }
 end
 
+-- the open page: a line of text, then headings and strips
+local function page(node) return node.children[1].layout.children[3].children end
+
+local function tab(node, i) return node.children[1].layout.children[1].children[2 * i - 1] end
+
 -- the setting rows of the window's content by the setting's name: { buttons, width }
 local function rows(node)
 	local out = { count = 0 }
-	for _i, strip in ipairs(node.children[1].layout.children) do
+	for _i, strip in ipairs(page(node)) do
 		if strip.kind == "Component" then
 			local r = { buttons = {}, width = 0 }
 			for _j, c in ipairs(strip.layout.children) do
@@ -132,6 +137,31 @@ describe("the settings window", function()
 		assert.is_true(settings.hide_unusable())
 	end)
 
+	it("has a Help tab that names every click and icon, and marks what is switched off", function()
+		local settings = load_mod("settings")
+		local instance = fake.mount(load_mod("settings_window").Content)
+		tab(instance.render(), 2).onClick()
+		local function texts()
+			local out, count = {}, 0
+			for _i, strip in ipairs(page(instance.render())) do
+				if strip.kind == "Component" then
+					local cells = strip.layout.children
+					out[cells[3].text], count = cells[1], count + 1
+				end
+			end
+			return out, count
+		end
+		local help, count = texts()
+		assert.are.equal(13, count)
+		assert.are.equal("epc_tip_shift", help.epc_help_shift.text)
+		local image = help.epc_help_arrow.children[1].path
+		read_file("src/" .. OWN .. "/content" .. image:match("::(.*)%.tga$") .. "@2x.tga")
+		settings.switch("epc_shift", 2)
+		assert.is_truthy(texts()["epc_help_shift (epc_ms_off)"])
+		tab(instance.render(), 1).onClick()
+		assert.are.equal(11, rows(instance.render()).count)
+	end)
+
 	it("has rows of one width in every language, with room for each text", function()
 		local strings = require("json").read("src/" .. OWN .. "/strings.json")
 		local window = load_mod("settings_window")
@@ -147,6 +177,20 @@ describe("the settings window", function()
 						for _i, b in ipairs(r.buttons) do
 							assert.is_true(b.meta.styleSheet.size[1] >= window.width_of(b.content.text), lang .. " " .. b.content.text)
 						end
+					end
+				end
+				-- the help's rows: as wide, the text fits, no colon left at the end of a click's name
+				local instance = fake.mount(window.Content)
+				tab(instance.render(), 2).onClick()
+				for _i, strip in ipairs(page(instance.render())) do
+					if strip.kind == "Component" then
+						local first, space, value = table.unpack(strip.layout.children)
+						local first_width = first.text and first.meta.styleSheet.size[1]
+							or first.children[1].meta.styleSheet.size[1] + first.children[2].meta.styleSheet.size[1]
+						local value_width = value.meta.styleSheet.size[1]
+						assert.are.equal(width, first_width + space.meta.styleSheet.size[1] + value_width)
+						assert.is_true(value_width >= window.width_of(value.text), lang .. " " .. value.text)
+						assert.is_falsy(first.text and (first.text:find(":", 1, true) or first.text:find("：", 1, true)), first.text)
 					end
 				end
 			end)
