@@ -29,7 +29,7 @@ change while the game runs.
 |---|---|
 | `station-free` (done) | A truck station, its stop selected, "+5 alt", mouse on a platform. Used in images 3, 4 and 5. |
 | `station-alts` (done) | The same after "+5 alt", mouse on the undo arrow. Used in images 3 and 4. |
-| `map` | A bus line with 4 stops, Line Manager open, 3 or more stations in view. `map-crop` is cut from it. |
-| `bus-stop` | One bus stop of that line, zoomed in, both platforms. |
+| `map` (done) | A tram line, Line Manager open, 3 or more stations in view. Retouched: what other mods add to the Line Manager is painted out (groups, statistics, extra buttons), checked against the game's source. The cover cuts its map from it. |
+| `bus-stop` (done) | One stop of that line, zoomed in. |
 | `states` (done) | A train station with a platform the line uses, an alternative and no-entry ones; the free one is the stop at the top right. |
 | `hidden` (done) | The station of `states` with Hide unusable platforms on. |
