@@ -6,11 +6,12 @@ becomes a placeholder that says what to capture. Dev only, not shipped. Needs Pi
 Usage: python3 tools/mod_images.py OUT_DIR          drafts, placeholders allowed
        python3 tools/mod_images.py --final          writes _metadata/, refuses while a screenshot is missing
 The list of screenshots and how to take them: docs/screenshots.md"""
+import io
 import os
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageCms, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS, SLIDES = ROOT / "assets/screenshots", ROOT / "assets/slides"
@@ -27,8 +28,6 @@ UI_BG = (33, 38, 46)
 # file name -> (what to capture, width / height of its place, crop (left, top, right, bottom) in pixels or None)
 SHOT = {
     "map": ("Bus line in the editor: whole screen, Line Manager open", 1.64, None),
-    "map-crop": ("Same shot as map.png, cropped to the map with 3 stations", 920 / 520, None),
-    "bus-stop": ("One bus stop, zoomed in", 1.6, None),
     "states": ("Train station: used, alternative, free and no-entry platforms", 1.17, None),
     "zoomed-out": ("Numbered mini buttons", 2.3, None),
 }
@@ -39,6 +38,8 @@ CUT = {
     "undo-before": ("station-alts", (212, 460, 1663, 893), (1200, 702, 1340, 792)),
     "undo-after": ("station-free", (261, 510, 1446, 864), None),
     "states-row": ("states", (60, 146, 943, 431), None),
+    "map-crop": ("map", (1424, 432, 2340, 950), None),
+    "bus-stop-tile": ("bus-stop", (135, 395, 780, 793), None),
     "hide": ("hidden", (55, 179, 982, 478), None),
     "states-tile": ("states", (138, 145, 657, 465), None),
     "tooltip": ("station-free", (261, 284, 2132, 1134), None),
@@ -46,17 +47,28 @@ CUT = {
 missing = []
 
 
+def load(path):
+    """The screenshot in sRGB (macOS saves screenshots with the display's color profile)."""
+    im = Image.open(path)
+    profile = im.info.get("icc_profile")
+    im = im.convert("RGB")
+    if profile:
+        im = ImageCms.profileToProfile(im, ImageCms.ImageCmsProfile(io.BytesIO(profile)), ImageCms.createProfile("sRGB"))
+        im.info.pop("icc_profile", None)
+    return im
+
+
 def shot(name):
     if name in CUT:
         source, box, button = CUT[name]
-        im = Image.open(SHOTS / f"{source}.png").convert("RGB")
+        im = load(SHOTS / f"{source}.png")
         if button:
             ImageDraw.Draw(im).rectangle(button, outline=mt.YELLOW, width=7)
         return im.crop(box)
     what, ratio, crop = SHOT[name]
     path = SHOTS / f"{name}.png"
     if path.exists():
-        im = Image.open(path).convert("RGB")
+        im = load(path)
         return im.crop(crop) if crop else im
     if name not in missing:
         missing.append(name)
@@ -177,7 +189,7 @@ def cover():
         d.text((120, y), text, font=body, fill=mt.SUB)
         y += 58
     rounded(bg, shot("map-crop").resize((920, 520), Image.LANCZOS), 940, 90)
-    for i, (name, text) in enumerate((("bus-stop", "Bus stops"), ("states-tile", "Train platforms"), ("zoomed-out", "Zoomed out"))):
+    for i, (name, text) in enumerate((("bus-stop-tile", "Bus stops"), ("states-tile", "Train platforms"), ("zoomed-out", "Zoomed out"))):
         tile = Image.new("RGB", (290, 190), UI_BG)
         im = fit(shot(name), 272, 168)
         tile.paste(im, ((290 - im.width) // 2, (190 - im.height) // 2))
