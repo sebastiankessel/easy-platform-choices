@@ -3,7 +3,7 @@
 -- settings.step keeps it in the save. What a setting does is under its name, with more in its tooltip. A second
 -- tab, Help, says what each click and icon on the map does.
 --
--- What the game does with sizes and alignment (learned in Line Name Studio): a layout ignores a size, a Component
+-- What the game does with sizes and alignment (learned in Line Names): a layout ignores a size, a Component
 -- keeps it; an inline style has no gravity, so layouts carry classes (settings_window.css.lua).
 local P = "kesso247_easy_platform_choices::/easy_platform_choices/gui/"
 local req = ug_require or require -- luacheck: ignore 113
@@ -14,6 +14,9 @@ local styleutil = req("::/gui/main/styleutil.tl")
 local globals = req("::/gui/main/game_react_globals.tl")
 local log = require(P .. "log.lua")
 local settings = require(P .. "settings.lua")
+
+local text_width = require(P .. "text_width.lua")
+local width_of = text_width.of
 
 local window = {}
 
@@ -27,7 +30,6 @@ local MIN_BUTTON = 116 -- of a row with three values, all in
 
 local LABEL_GAP = 24
 local MIN_LABEL = 520 -- room for the help under a setting's name
-local SMALL = 0.9 -- small text's width beside body text's, on the safe side (about 6/7 in the game)
 
 -- the Help tab's rows: { label (a strings.json key), plain (a fixed text) or image (and its color), text, on (a
 -- function: false when the player switched it off) }
@@ -41,8 +43,13 @@ local HELP = {
 		{ label = "epc_tip_ctrl_shift", text = "epc_help_before", on = function() return settings.modifiers().before end },
 		{ plain = "+3 alt", text = "epc_help_all", on = function() return settings.alternatives() ~= nil end },
 		{ image = "epc_undo.tga", text = "epc_tip_undo", on = settings.undo },
+		{ image = "epc_return.tga", text = "epc_help_return", on = settings.return_trip },
+		{ image = "epc_loop_ccw.tga", text = "epc_help_opposite", on = settings.return_trip },
 	} },
 	{ name = "epc_help_icons", rows = {
+		{ image = "epc_star.tga", color = { 0.941, 0.722, 0.251, 1 }, text = "epc_help_star", on = settings.suggest },
+		{ image = "epc_line.tga", text = "epc_help_traffic", on = function() return settings.traffic() ~= nil end },
+		{ image = "epc_warning.tga", text = "epc_help_facing", on = settings.facing },
 		{ image = "epc_arrow.tga", text = "epc_help_arrow" },
 		{ image = "epc_passenger.tga", text = "epc_help_passenger", on = settings.goods },
 		{ image = "epc_cargo.tga", text = "epc_help_cargo", on = settings.goods },
@@ -54,12 +61,12 @@ local HELP = {
 local is_open, nonce = false, 0
 local Window
 
-local function text(value, color, tooltip, width, class)
+local function text(value, color, tooltip, width)
 	local style = { color = color }
 	if width then style.size, style.maxSize = { width, -1 }, { width, -1 } end
 	return builtin.TextView{
 		text = value,
-		meta = { class = class or "font-scale-body", styleSheet = styleutil.makeStyle(style), tooltip = tooltip },
+		meta = { class = "font-scale-body", styleSheet = styleutil.makeStyle(style), tooltip = tooltip },
 	}
 end
 
@@ -67,16 +74,6 @@ local function gap(w, h)
 	return builtin.TextView{ text = "", meta = { styleSheet = styleutil.makeStyle{ size = { w, h }, maxSize = { w, h } } } }
 end
 
--- About how wide a text is, on the safe side (the game can't be asked, and its Lua has no utf8 library): by
--- letters, wider ones for Cyrillic and accents (2 bytes in UTF-8) and for Chinese, Japanese and Korean (3 bytes).
-local function width_of(value)
-	local width = 0
-	for i = 1, #value do
-		local b = value:byte(i)
-		if b < 128 then width = width + 6.8 elseif b >= 224 then width = width + 14 elseif b >= 192 then width = width + 7.9 end
-	end
-	return math.ceil(width)
-end
 window.width_of = width_of
 
 local function set_of(marks)
@@ -136,6 +133,21 @@ local function help_text(item)
 	return _(item.text), WHITE
 end
 
+--- The Help tab for K247 Control Panel's page of this mod (k247_client.lua says how it looks).
+function window.help()
+	local groups = {}
+	for i, group in ipairs(HELP) do
+		local rows = {}
+		for j, item in ipairs(group.rows) do
+			local value, color = help_text(item)
+			rows[j] = { text = value, off = color == MUTED, image = item.image and P .. item.image, color = item.color,
+				label = not item.image and name_of(item) or nil }
+		end
+		groups[i] = { name = _(group.name), rows = rows }
+	end
+	return { intro = _("epc_help_intro"), groups = groups }
+end
+
 -- the widths the rows use in the game's language: { label, buttons } for the settings and { name, text } for the
 -- help. Both kinds of row are equally wide, so the window keeps its size from tab to tab.
 local function measure()
@@ -179,7 +191,7 @@ local function row(setting, widths, changed)
 	local children = {
 		vertical({
 			text(_(setting.name), WHITE, tooltip, widths.label),
-			text(wrap(_(setting.help), widths.label / SMALL), MUTED, tooltip, widths.label, "font-scale-small"),
+			text(wrap(_(setting.help), widths.label), MUTED, tooltip, widths.label),
 		}),
 		gap(LABEL_GAP, 1),
 	}
@@ -286,7 +298,7 @@ end
 Window = react.RegisterWrapperRecipe("Kesso247EasyPlatformChoicesWindow", builtin.Window, function()
 	return builtin.Window{
 		id = window.ID,
-		title = "Easy Platform Choices",
+		title = "Platform Picker",
 		closable = true,
 		movable = true,
 		pinnable = true,

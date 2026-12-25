@@ -129,9 +129,9 @@ function actions.resolve(ed, p, mods, enabled)
 	return { kind = "add" }
 end
 
--- whether the line turns around at stop n: the stops before and after it (the line is a loop) are at the same
+--- Whether the line turns around at stop n: the stops before and after it (the line is a loop) are at the same
 -- station, as at both ends of an out-and-back line. Vehicles may then leave either way.
-local function turns_at(ed, n)
+function actions.turns_at(ed, n)
 	local groups, at = {}, nil
 	for i, s in ipairs(ed.stops) do
 		if s then
@@ -150,7 +150,8 @@ local function same_way(a, b)
 	return la > 0 and lb > 0 and (a.x * b.x + a.y * b.y) / (la * lb) > SAME_WAY
 end
 
-local function same_goods(a, b)
+--- Whether two platforms' goods ({passengers, cargo}) have one in common; true when either isn't known.
+function actions.same_goods(a, b)
 	if a == nil or b == nil then return true end
 	return (a.passengers and b.passengers) or (a.cargo and b.cargo) or false
 end
@@ -172,12 +173,12 @@ function actions.alternatives(ed, list, which)
 	end
 	if main == nil then return nil end
 	for _, p in ipairs(list) do
-		if p ~= main and p.usable ~= false and not is_alt(stop, p) and same_goods(main.goods, p.goods) then
+		if p ~= main and p.usable ~= false and not is_alt(stop, p) and actions.same_goods(main.goods, p.goods) then
 			open[#open + 1] = p
 		end
 	end
 	if #open == 0 then return nil end
-	if which == "all" or main.either_way or turns_at(ed, n) then return { stop = n, main = main, add = open } end
+	if which == "all" or main.either_way or actions.turns_at(ed, n) then return { stop = n, main = main, add = open } end
 	if main.tangent == nil then return { stop = n, main = main, add = {}, reason = "no_direction" } end
 	local add = {}
 	for _, p in ipairs(open) do

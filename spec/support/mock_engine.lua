@@ -33,7 +33,7 @@ function mock.reset()
 	api = { -- luacheck: ignore 121
 		type = { ComponentType = { LINE = "LINE", TRANSPORT_VEHICLE = "TRANSPORT_VEHICLE", GAME_TIME = "GAME_TIME",
 			COLOR = "COLOR", STATION_GROUP = "STATION_GROUP", STATION = "STATION",
-			TRANSPORT_NETWORK = "TRANSPORT_NETWORK" },
+			TRANSPORT_NETWORK = "TRANSPORT_NETWORK", NAME = "NAME" },
 			enum = { Carrier = { ROAD = 0, RAIL = 1, TRAM = 2, AIR = 3, WATER = 4 } } },
 		engine = {
 			config = {
@@ -48,6 +48,21 @@ function mock.reset()
 				return c and c[t] or nil
 			end,
 			system = {
+				lineSystem = {
+					getLinesForStationGroup = function(group)
+						local out = {}
+						for id, c in pairs(state.components) do
+							for _, stop in ipairs(c.LINE and c.LINE.stops or {}) do
+								if stop.stationGroup == group then
+									out[#out + 1] = id
+									break
+								end
+							end
+						end
+						table.sort(out)
+						return out
+					end,
+				},
 				transportVehicleSystem = {
 					getLineVehicles = function(line) return state.line_vehicles[line] or {} end,
 					checkLineStopForVehicleOverlength = function(line, stop0)

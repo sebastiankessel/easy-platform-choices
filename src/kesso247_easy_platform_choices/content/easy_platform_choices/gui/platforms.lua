@@ -11,9 +11,11 @@
 --   goods     {passengers, cargo}: what the terminal loads or unloads (booleans)
 --   either_way true for harbours and airports, where the stopping direction means nothing
 --   length    the platform length (rail only), as line_util.getTerminalLength computes it
+--   lines     the other lines on this platform (traffic.lua's Use), {} when there are none
 --   usable    false when the line can't use it; reason "cargo" (neither loads nor unloads what the line
 --             carries) or "too_short" (the game's checkLineStopForVehicleOverlength)
 -- }
+local traffic = require("kesso247_easy_platform_choices::/easy_platform_choices/gui/traffic.lua")
 local settings = require("kesso247_easy_platform_choices::/easy_platform_choices/gui/settings.lua")
 
 local platforms = {}
@@ -204,14 +206,24 @@ local function road_like(carriers)
 		or carriers[carrier("WATER")] or carriers[carrier("AIR")]) or false
 end
 
---- The platforms of station group `group` that the line in `ed` can run to, sorted by flat index.
-function platforms.list(group, ed)
+--- Where a stop of the line (editor.lua's Stop) is on the map: {x, y, z}, or nil.
+function platforms.position(stop)
+	local t = stop.station and stop.terminal and terminal_of(stop.group, stop.station, stop.terminal)
+	if not t then return nil end
+	local ok, pos = pcall(track_at, t)
+	return ok and pos or nil
+end
+
+--- The platforms of station group `group` that the line in `ed` can run to, sorted by flat index. stamp: see
+-- traffic.at; nil reads the lines afresh.
+function platforms.list(group, ed, stamp)
 	local list = {}
 	local sg = component(group, "STATION_GROUP")
 	if sg == nil or sg.stations == nil then return list end
 	local goods = goods_of(ed)
 	local short = too_short_of(ed, group)
 	local side = settings.track_side()
+	local lines = traffic.at(group, ed.line, stamp)
 	local two_way = {} -- { p, pos, axis }: platforms on a two-way track, for the player's "Two-way tracks" setting
 	local flat = 0
 	for si, station in ipairs(sg.stations) do
@@ -221,7 +233,7 @@ function platforms.list(group, ed)
 			local carriers = carriers_of(group, si, ti)
 			if matches(carriers, ed.carriers) then
 				local p = { group = group, station = si, terminal = ti, flat = flat, entity = station, carriers = carriers,
-					arrow = "none", usable = true,
+					arrow = "none", usable = true, lines = lines[(si - 1) .. ":" .. (ti - 1)] or {},
 					goods = { passengers = carries_passengers(t), cargo = carries_cargo(t) },
 					either_way = (carriers[carrier("WATER")] or carriers[carrier("AIR")]) and true or nil }
 				if road_like(carriers) then

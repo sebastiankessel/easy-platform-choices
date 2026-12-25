@@ -11,6 +11,10 @@
 --   epc_hide   Hide unusable platforms  Off (1) / On (2), default Off
 --   epc_size   Button size  Small (1) / Normal (2) / Large (3), default Normal
 --   epc_symbols  Color-blind mode  Off (1) / On (2), default Off
+--   epc_traffic  Lines per platform  Off (1) / Number (2) / Number and color (3), default Number and color
+--   epc_suggest  Suggested platform  On (1) / Off (2), default On
+--   epc_facing   Wrong-side warning  On (1) / Off (2), default On
+--   epc_return   Return trip button  On (1) / Off (2), default On
 --   epc_debug  Debug log    Off (1) / On (2), default Off
 --
 -- The mod's own window (settings_window.lua, opened from the toolbar) switches each of these while the game runs.
@@ -26,13 +30,16 @@ local MOD_ID = "kesso247_easy_platform_choices"
 local SAVE_VERSION = 1
 
 -- the params the window can switch, with the number of values each has in mod.json
-local COUNTS = { epc_ctrl = 2, epc_shift = 2, epc_before = 2, epc_all = 3, epc_undo = 2, epc_track_side = 3,
+local COUNTS = { epc_ctrl = 2, epc_shift = 2, epc_before = 2, epc_all = 3, epc_undo = 2, epc_return = 2, epc_traffic = 3,
+	epc_suggest = 2, epc_facing = 2, epc_track_side = 3,
 	epc_goods = 2, epc_hide = 2, epc_size = 3, epc_symbols = 2, epc_debug = 2 }
-local ORDER = { "epc_ctrl", "epc_shift", "epc_before", "epc_all", "epc_undo", "epc_track_side", "epc_goods",
+local ORDER = { "epc_ctrl", "epc_shift", "epc_before", "epc_all", "epc_undo", "epc_return", "epc_traffic",
+	"epc_suggest", "epc_facing", "epc_track_side", "epc_goods",
 	"epc_hide", "epc_size", "epc_symbols", "epc_debug" } -- mod.json order
 local SESSION_ONLY = { epc_debug = true }
 -- the 1-based value each param has when the params don't say (mod.json defaultIndex + 1)
-local DEFAULTS = { epc_ctrl = 1, epc_shift = 1, epc_before = 1, epc_all = 2, epc_undo = 1, epc_track_side = 2,
+local DEFAULTS = { epc_ctrl = 1, epc_shift = 1, epc_before = 1, epc_all = 2, epc_undo = 1, epc_return = 1, epc_traffic = 3,
+	epc_suggest = 1, epc_facing = 1, epc_track_side = 2,
 	epc_goods = 1, epc_hide = 1, epc_size = 2, epc_symbols = 1, epc_debug = 1 }
 
 local params -- this mod's params once read; false when they could not be read
@@ -75,6 +82,22 @@ end
 
 --- Whether the undo button shows after a click.
 function settings.undo() return value("epc_undo") ~= 2 end
+
+--- Whether a line without a way back gets the button that adds it.
+function settings.return_trip() return value("epc_return") ~= 2 end
+
+--- How the buttons show the other lines on a platform: "color" (default), "number", or nil (Off).
+function settings.traffic()
+	local v = value("epc_traffic")
+	if v == 1 then return nil end
+	return v == 2 and "number" or "color"
+end
+
+--- Whether a star marks the platform that suits the line best.
+function settings.suggest() return value("epc_suggest") ~= 2 end
+
+--- Whether a stop that faces against the line's direction gets a warning.
+function settings.facing() return value("epc_facing") ~= 2 end
 
 --- Whether the buttons show passenger and cargo icons.
 function settings.goods() return value("epc_goods") ~= 2 end
@@ -202,6 +225,13 @@ local GROUPS = {
 		choice("epc_all", "epc_ms_all", "epc_ms_all_help", "epc_ms_all_desc",
 			{ "epc_ms_off", "epc_ms_all_same", "epc_ms_all_every" }),
 		toggle("epc_undo", "epc_ms_undo", "epc_ms_undo_help", "epc_ms_undo_desc", 1),
+		toggle("epc_return", "epc_ms_return", "epc_ms_return_help", "epc_ms_return_desc", 1),
+	} },
+	{ name = "epc_ms_group_choice", settings = {
+		choice("epc_traffic", "epc_ms_traffic", "epc_ms_traffic_help", "epc_ms_traffic_desc",
+			{ "epc_ms_off", "epc_ms_traffic_number", "epc_ms_traffic_color" }),
+		toggle("epc_suggest", "epc_ms_suggest", "epc_ms_suggest_help", "epc_ms_suggest_desc", 1),
+		toggle("epc_facing", "epc_ms_facing", "epc_ms_facing_help", "epc_ms_facing_desc", 1),
 	} },
 	{ name = "epc_ms_group_look", settings = {
 		choice("epc_size", "epc_ms_size", "epc_ms_size_help", "epc_ms_size_desc",

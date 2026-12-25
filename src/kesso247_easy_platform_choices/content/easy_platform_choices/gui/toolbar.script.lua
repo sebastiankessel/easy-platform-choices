@@ -1,4 +1,5 @@
---- The settings button in the mod button area at the top of the screen, as in Seb's other mods. It also takes the
+--- The settings button in the mod button area at the top of the screen, as in Seb's other mods. With K247 Control
+-- Panel it draws nothing: the settings are on the panel's page for this mod (panel_page.lua). It also takes the
 -- settings kept in the save and writes changes back, on the UI's step. It loads while the game UI starts, so
 -- the window's module loads on the first click, inside pcall: an error is logged and never stops the game UI.
 local P = "kesso247_easy_platform_choices::/easy_platform_choices/gui/"
@@ -9,6 +10,10 @@ local builtin = req("::/gui/main/builtin.lua")
 local styleutil = req("::/gui/main/styleutil.tl")
 local log = require(P .. "log.lua")
 local settings = require(P .. "settings.lua")
+local client = require(P .. "k247_client.lua")
+
+local page_ok, page_err = pcall(function() require(P .. "panel_page.lua").register() end)
+if not page_ok then log.once("no page in K247 Control Panel: " .. tostring(page_err)) end
 
 local area_ok, area = pcall(req, "::/gui/main/main_mod_button_area.tl")
 local extension = area_ok and type(area) == "table" and area.MainModButtonAreaExtension or nil
@@ -35,19 +40,23 @@ local function icon()
 	return builtin.TextView{ text = "EPC" }
 end
 
+-- with the panel running (and icons shown there), one window has the settings: the panel's
 local function open()
+	if client.open() then return end
 	local ok, err = pcall(function() require(P .. "settings_window.lua").open() end)
 	if not ok then log.once("could not open the settings: " .. tostring(err)) end
 end
 
 local function button()
-	if react.onStep then react.onStep(step) end
+	if react.onStep then react.onStep(step) end -- also while the button is hidden
+	local hidden = client.useHidden()
 	local ok, node = pcall(function()
+		if hidden then return builtin.BoxLayout{ orientation = builtin.type.Orientation.Horizontal, children = {} } end
 		return builtin.BoxLayout{
 			orientation = builtin.type.Orientation.Horizontal,
 			children = {
 				builtin.Button{
-					meta = { class = "epc-toolbar", tooltip = "Easy Platform Choices\n" .. _("epc_ms_about") },
+					meta = { class = "epc-toolbar", tooltip = "Platform Picker\n" .. _("epc_ms_about") },
 					content = icon(),
 					onClick = open,
 				},

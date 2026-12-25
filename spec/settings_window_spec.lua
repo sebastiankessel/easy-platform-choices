@@ -128,12 +128,12 @@ describe("the settings window", function()
 		local settings = load_mod("settings")
 		local instance = fake.mount(load_mod("settings_window").Content)
 		local list = rows(instance.render())
-		assert.are.equal(11, list.count)
+		assert.are.equal(15, list.count)
 		assert.are.equal("epc_ms_on", chosen(list.epc_ms_ctrl))
 		assert.are.equal("epc_ms_all_same", chosen(list.epc_ms_all))
 		assert.are.equal("epc_ms_off", chosen(list.epc_ms_hide))
 		assert.are.equal("epc_ms_ctrl_help", list.epc_ms_ctrl.help.text)
-		assert.are.equal("font-scale-small", list.epc_ms_ctrl.help.meta.class)
+		assert.are.equal("font-scale-body", list.epc_ms_ctrl.help.meta.class)
 		assert.are.equal("epc_ms_ctrl_desc", list.epc_ms_ctrl.help.meta.tooltip)
 		list.epc_ms_ctrl.buttons[1].onClick() -- Off
 		assert.is_true(instance.dirty)
@@ -158,14 +158,14 @@ describe("the settings window", function()
 			return out, count
 		end
 		local help, count = texts()
-		assert.are.equal(13, count)
+		assert.are.equal(18, count)
 		assert.are.equal("epc_tip_shift", help.epc_help_shift.text)
 		local image = help.epc_help_arrow.children[1].path
 		read_file("src/" .. OWN .. "/content" .. image:match("::(.*)%.tga$") .. "@2x.tga")
 		settings.switch("epc_shift", 2)
 		assert.is_truthy(texts()["epc_help_shift (epc_ms_off)"])
 		tab(instance.render(), 1).onClick()
-		assert.are.equal(11, rows(instance.render()).count)
+		assert.are.equal(15, rows(instance.render()).count)
 	end)
 
 	it("has rows of one width in every language, with room for each text", function()
@@ -180,11 +180,11 @@ describe("the settings window", function()
 					if name ~= "count" then
 						width = width or r.width
 						assert.are.equal(width, r.width)
-						-- every line of the explanation fits under the name (small text: 0.9 of body text)
+						-- every line of the explanation fits under the name
 						local room, lines = r.help.meta.styleSheet.size[1], 0
 						for line in r.help.text:gmatch("[^\n]+") do
 							lines = lines + 1
-							assert.is_true(window.width_of(line) * 0.9 <= room + 1, lang .. " " .. line)
+							assert.is_true(window.width_of(line) <= room, lang .. " " .. line)
 						end
 						assert.is_true(lines <= 4, lang .. " " .. name .. ": " .. lines .. " lines")
 						for _i, b in ipairs(r.buttons) do
@@ -218,7 +218,7 @@ describe("the settings window", function()
 		assert.are.equal("Größe\nändern", wrap("Größe ändern", 60)) -- never inside a word with accents
 		assert.are.equal("설정을\n바꾸면", wrap("설정을 바꾸면", 60)) -- Korean has spaces
 		assert.are.equal("单击站台\n按钮后", wrap("单击站台按钮后", 60))
-		assert.are.equal("单击站\n台。按钮", wrap("单击站台。按钮", 57)) -- no line starts with a full stop
+		assert.are.equal("单击站\n台。按钮", wrap("单击站台。按钮", 60)) -- no line starts with a full stop
 		assert.are.equal("记录在\n（stdout.txt）中", wrap("记录在（stdout.txt）中", 130)) -- a file name stays whole
 	end)
 
@@ -237,5 +237,85 @@ describe("the settings window", function()
 				end
 			end
 		end
+	end)
+end)
+
+describe("with K247 Control Panel", function()
+	local PANEL = "kesso247_control_panel"
+	local function hub() return fake.react.k247ControlPanel end
+	local function button()
+		local instance = fake.mount(require(P .. "toolbar.script.lua").ModButton)
+		return instance, instance.render()
+	end
+	before_each(setup)
+
+	it("hands over every setting, and a change there is the mod's own", function()
+		local settings = load_mod("settings")
+		button()
+		local page = hub().pages[OWN]
+		local seen = {}
+		for _i, group in ipairs(page.groups()) do
+			assert.are.equal("string", type(group.name))
+			for _j, setting in ipairs(group.settings) do
+				seen[#seen + 1] = setting.key
+				local now = setting.get()
+				for _k, option in ipairs(setting.options) do
+					setting.set(option.value)
+					assert.are.equal(option.value, settings.current(setting.key))
+				end
+				setting.set(now)
+			end
+		end
+		assert.are.equal(15, #seen)
+	end)
+	it("hands over the Help tab, with what is switched off", function()
+		local settings = load_mod("settings")
+		button()
+		settings.switch("epc_shift", 2)
+		local count, off = 0, 0
+		for _i, group in ipairs(hub().pages[OWN].help().groups) do
+			for _j, item in ipairs(group.rows) do
+				count = count + 1
+				if item.off then off = off + 1 end
+				assert.is_truthy(item.image or item.label ~= "")
+			end
+		end
+		assert.are.equal(18, count)
+		assert.are.equal(1, off)
+	end)
+	it("hides its button while the panel runs, and still keeps the settings", function()
+		mock.mod_params({ [OWN] = {}, [PANEL] = {} })
+		local settings = load_mod("settings")
+		local instance, node = button()
+		assert.are.equal(0, #node.children) -- the panel is installed: no flash
+		hub().panel = { api = 1, ready = true, hide_icons = function() return true end }
+		instance.step()
+		assert.are.equal("large", settings.size())
+		settings.switch("epc_undo", 2)
+		instance.step()
+		assert.are.equal("epc_undo=2;epc_size=3", saved.switches)
+		assert.are.equal(0, #instance.render().children)
+		hub().panel.failed = true
+		instance.step()
+		assert.are.equal(1, #instance.render().children)
+	end)
+	it("opens the panel's page when the panel shows the icons, else its own window", function()
+		mock.mod_params({ [OWN] = {}, [PANEL] = {} })
+		local instance = button()
+		local asked, opens = nil, true
+		hub().panel = { api = 1, ready = true, hide_icons = function() return false end,
+			open = function(id) asked = id return opens end }
+		instance.step()
+		local node = instance.render()
+		node.children[1].onClick()
+		assert.are.equal(OWN, asked)
+		assert.are.equal(0, windows.added)
+		opens = false
+		node.children[1].onClick()
+		assert.are.equal(1, windows.added)
+	end)
+	it("keeps its button without the panel", function()
+		local _i, node = button()
+		assert.are.equal(1, #node.children)
 	end)
 end)

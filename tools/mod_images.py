@@ -14,7 +14,7 @@ from pathlib import Path
 from PIL import Image, ImageCms, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
-SHOTS, SLIDES = ROOT / "assets/screenshots", ROOT / "assets/slides"
+SHOTS = ROOT / "assets/screenshots"
 BRAND = Path(os.environ.get("KESSO_BRAND", "~/Development/kesso247-brand")).expanduser()
 sys.path.insert(0, str(BRAND / "title"))
 import make_title as mt  # noqa: E402
@@ -27,22 +27,21 @@ UI_BG = (33, 38, 46)
 
 # file name -> (what to capture, width / height of its place, crop (left, top, right, bottom) in pixels or None)
 SHOT = {
-    "map": ("Bus line in the editor: whole screen, Line Manager open", 1.64, None),
     "states": ("Train station: used, alternative, free and no-entry platforms", 1.17, None),
-    "zoomed-out": ("Numbered mini buttons", 2.3, None),
 }
 # cut out of a screenshot: name -> (file, crop, the clicked button to outline or None), both boxes in its pixels
 CUT = {
     "alt-before": ("station-free", (261, 510, 1446, 864), (1142, 760, 1282, 850)),
     "alt-after": ("station-alts", (212, 460, 1353, 801), None),
-    "undo-before": ("station-alts", (212, 460, 1663, 893), (1200, 702, 1340, 792)),
-    "undo-after": ("station-free", (261, 510, 1446, 864), None),
-    "states-row": ("states", (60, 146, 943, 431), None),
-    "map-crop": ("map", (1424, 432, 2340, 950), None),
-    "bus-stop-tile": ("bus-stop", (135, 395, 780, 793), None),
-    "hide": ("hidden", (55, 179, 982, 478), None),
-    "states-tile": ("states", (138, 145, 657, 465), None),
-    "tooltip": ("station-free", (261, 284, 2132, 1134), None),
+    "loop-map": ("loop", (240, 270, 1960, 1400), None),
+    "loop-cover": ("loop", (610, 360, 1955, 1120), None),
+    "loop-button": ("loop", (1040, 420, 1960, 1060), (1572, 697, 1803, 787)),
+    "best": ("best", (136, 474, 950, 806), None),
+    "busy": ("busy", (236, 447, 926, 597), None),
+    "wrong": ("wrong-side", (800, 540, 1320, 945), None),
+    "best-tile": ("best", (140, 478, 640, 640), None),
+    "wrong-tile": ("wrong-side", (822, 784, 1166, 940), None),
+    "loop-tile": ("loop", (1405, 655, 1950, 830), None),
 }
 missing = []
 
@@ -180,16 +179,16 @@ def cover():
     bg = BACKGROUND.copy()
     d = ImageDraw.Draw(bg)
     big, body = mt.font("Bold", 124), mt.font("Light", 44)
-    d.text((118, 190), "Easy Platform", font=big, fill=mt.WHITE)
-    d.text((118, 330), "Choices", font=big, fill=mt.WHITE)
+    d.text((118, 190), "Platform", font=big, fill=mt.WHITE)
+    d.text((118, 330), "Picker", font=big, fill=mt.WHITE)
     d.rectangle((122, 512, 252, 520), fill=mt.YELLOW)
     y = 570
     for text in mt.wrap(d, "A button for each platform on the map when you make or change a line. "
                            "Add, move and remove stops with one click, and undo it if you change your mind.", body, 700):
         d.text((120, y), text, font=body, fill=mt.SUB)
         y += 58
-    rounded(bg, shot("map-crop").resize((920, 520), Image.LANCZOS), 940, 90)
-    for i, (name, text) in enumerate((("bus-stop-tile", "Bus stops"), ("states-tile", "Train platforms"), ("zoomed-out", "Zoomed out"))):
+    rounded(bg, shot("loop-cover").resize((920, 520), Image.LANCZOS), 940, 90)
+    for i, (name, text) in enumerate((("best-tile", "Best platform"), ("wrong-tile", "Wrong side"), ("loop-tile", "Loops"))):
         tile = Image.new("RGB", (290, 190), UI_BG)
         im = fit(shot(name), 272, 168)
         tile.paste(im, ((290 - im.width) // 2, (190 - im.height) // 2))
@@ -198,10 +197,6 @@ def cover():
         d.text((x + 145 - d.textlength(text, font=f) / 2, 878), text, font=f, fill=mt.WHITE)
     logo(bg)
     return bg
-
-
-def finished(name):
-    return Image.open(SLIDES / f"{name}.png").convert("RGB")
 
 
 BACKGROUND = mt.background()
@@ -214,29 +209,26 @@ def build():
         grid("One button for each platform",
              ["When you make or change a line, each platform gets a button on the map.",
               "The button shows the platform number, the direction vehicles stop in, and if it is for passengers or cargo.",
-              "Click the platforms in the order of the stops."], [("map", None)], 1),
+              "Click the platforms in the order of the stops."], [("loop-map", None)], 1),
+        grid("Pick the best platform",
+             ["The tag shows how many other lines use the platform.", "Green: none. Amber: 1 or 2. Red: 3 or more.",
+              "The star marks the platform that suits your line best."],
+             [("best", "Room for your line"), ("busy", "Crowded")], 1),
+        grid("See stops on the wrong side",
+             ["A red sign marks a road or tram stop where vehicles face the wrong way for your line.",
+              "Click the platform with the star to move the stop."], [("wrong", None)], 1),
+        grid("Run a loop the other way too",
+             ["Click the button at the last stop of a loop. After you confirm, you get a new line in the other direction.",
+              "If the line isn't a loop and has three or more stops, the button there adds the way back."],
+             [("loop-button", None)], 1),
         grid("Add all the platforms at once",
              ["Select a stop and click \"+5 alt\". The other platforms become alternatives.",
               "Where the line turns around, it adds both directions. At other stops, it adds only platforms in the same direction.",
               "A setting always adds both directions."], [("alt-before", "Before"), ("alt-after", "After")], 1),
-        grid("Undo a click",
-             ["Clicked the wrong platform? Click the arrow.",
-              "It takes back your last 10 clicks on the line, one at a time."],
-             [("undo-before", "Before"), ("undo-after", "After")], 1),
-        grid("See what each click does",
-             ["Hover over a button.",
-              "The tooltip shows what Click, Shift + click, Ctrl + click and Ctrl + Shift + click do."],
-             [("tooltip", None)], 1),
-        finished("move-a-stop"),
         grid("All platform states",
              ["Line color: the line stops here.", "Outline and \"alt\": an alternative platform.",
               "Gray: this line doesn't stop here.", "No-entry sign: the line cannot use it.",
               "Train platforms also show their length."], [("states", None)], 1),
-        finished("far-out"),
-        grid("Change how the buttons look",
-             ["Pick a button size.", "Hide the platforms your line cannot use.",
-              "Switch on color-blind mode for a check mark and white outlines."],
-             [("states-row", "Hide unusable: Off"), ("hide", "Hide unusable: On")], 1),
     ]
 
 
@@ -251,6 +243,9 @@ if __name__ == "__main__":
             sys.exit("not written: _metadata/ ships with the mod, so no placeholders there")
     out = ROOT / "src/kesso247_easy_platform_choices/_metadata" if final else Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
+    if final:
+        for old in out.glob("*.png"):
+            old.unlink()
     for i, im in enumerate(images):
         im.save(out / f"{i}.png", optimize=final)
     print(f"{len(images)} images in {out}")

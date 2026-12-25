@@ -1,4 +1,4 @@
--- The look of the settings button and window: this mod's own classes only, in the colors of Line Name Studio.
+-- The look of the settings button and window: this mod's own classes only, in the colors of Line Names.
 local ssu = require("::/gui/main/stylesheetutil.lua")
 
 function data()

@@ -8,7 +8,7 @@
 #
 # Before copying, it rewrites <mod-dir>/_content.json (the list of files under content/, the game's
 # content cache). After the first upload Mod Hub writes _metadata/mod.io_fileid.txt into the staging
-# copy: every _metadata file the repo lacks is copied back before the copy is replaced (commit it).
+# copy: every _metadata file the repo lacks, except images, is copied back before the copy is replaced (commit it).
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -30,6 +30,7 @@ if [ -d "$staging/$name/_metadata" ]; then
 	for file in "$staging/$name/_metadata/"*; do
 		[ -f "$file" ] || continue
 		base="$(basename "$file")"
+		case "$base" in *.png) continue ;; esac # an image we removed must not come back
 		if [ ! -f "$dir/_metadata/$base" ]; then
 			cp "$file" "$dir/_metadata/$base"
 			echo "adopted _metadata/$base; commit it"

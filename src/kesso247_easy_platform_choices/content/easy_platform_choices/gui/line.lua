@@ -40,6 +40,36 @@ function line.add_alternatives(entity, n, add)
 	line.restore(entity, lu.createLineComponentFromReactLine(entity, react_line))
 end
 
+--- Adds stops at the end of the line in one update, as the game's own addStop adds one (manager_window.tl): details =
+-- a list of actions.details.
+function line.append_stops(entity, details)
+	local lu = line_util()
+	local react_line = lu.getReactLineFromGameState(entity)
+	for _, d in ipairs(details) do react_line.path[#react_line.path + 1] = lu.makeNewStop(d) end
+	lu.autoLoadConfig(react_line)
+	line.restore(entity, lu.createLineComponentFromReactLine(entity, react_line))
+end
+
+--- Makes a new line of the player's: details = a list of actions.details, from = the path index in `entity` of the stop
+-- each one takes its waiting times and loading from. It gets `entity`'s color and no vehicles. done(true or false).
+function line.create(entity, name, details, from, done)
+	local lu = line_util()
+	local old = lu.getReactLineFromGameState(entity)
+	local color = api.engine.getComponent(entity, api.type.ComponentType.COLOR).color
+	local new = { path = {}, customFilters = old.customFilters, reservationPriority = old.reservationPriority }
+	for i, d in ipairs(details) do
+		local via, was = lu.makeNewStop(d), old.path[from[i]]
+		if was and was.stop and was.stop.passThroughStopData then
+			via.stop.passThroughStopData = was.stop.passThroughStopData
+		end
+		new.path[i] = via
+	end
+	lu.autoLoadConfig(new) -- leaves loading the player set by hand as it is
+	local cmd = api.cmd.makeLineCreateCmd(name, color, api.engine.util.getPlayer(),
+		lu.createLineComponentFromReactLine(nil, new))
+	api.cmd.sendCommand(cmd, function(_result, success) done(success == true) end)
+end
+
 local function add_list(parts, values)
 	for _, v in ipairs(values or {}) do parts[#parts + 1] = tostring(v) end
 end

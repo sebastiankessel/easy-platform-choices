@@ -1,6 +1,6 @@
 # Third-party notices
 
-The spec tooling of Easy Platform Choices comes from **UI Overhaul** by maxblan:
+The spec tooling of Platform Picker comes from **UI Overhaul** by maxblan:
 https://github.com/maxblan/ui-overhaul (commit `fad37645c118ca1289fc86528469d81781d929df`), by way of
 the author's Line Manager Expanded mod. These files contain code from it and say so in their header:
 

@@ -61,6 +61,51 @@
             "defaultIndex": 0
         },
         {
+            "key": "epc_return",
+            "name": "Return trip button",
+            "tooltip": "On: when a line has three or more stops and no way back, a button at its last stop adds the way back. It uses the platforms on the other side. On a loop, the button creates a new line the other way round instead, after asking you.",
+            "uiType": "Button",
+            "values": [
+                "On",
+                "Off"
+            ],
+            "defaultIndex": 0
+        },
+        {
+            "key": "epc_traffic",
+            "name": "Lines per platform",
+            "tooltip": "Each button shows how many other lines use the platform. Number and color: green for no other line, amber for 1 or 2, red for 3 or more. The tooltip on the map lists the lines.",
+            "uiType": "Button",
+            "values": [
+                "Off",
+                "Number",
+                "Number + color"
+            ],
+            "defaultIndex": 2
+        },
+        {
+            "key": "epc_suggest",
+            "name": "Suggested platform",
+            "tooltip": "On: a star marks the platform that suits the line best. The line can use it, vehicles stop in the direction of the line, and it has the fewest other lines.",
+            "uiType": "Button",
+            "values": [
+                "On",
+                "Off"
+            ],
+            "defaultIndex": 0
+        },
+        {
+            "key": "epc_facing",
+            "name": "Wrong-side warning",
+            "tooltip": "On: a warning sign marks a road or tram stop of the line where vehicles stop facing the wrong way. The mod compares it with the straight direction from stop to stop.",
+            "uiType": "Button",
+            "values": [
+                "On",
+                "Off"
+            ],
+            "defaultIndex": 0
+        },
+        {
             "key": "epc_track_side",
             "name": "Two-way tracks: direction",
             "tooltip": "For train and metro stops whose track runs both ways. Off: no direction arrow. Right-hand or Left-hand: the arrow assumes trains keep to that side.",
@@ -135,7 +180,7 @@
     "preRunScript": {
         "fileName": ""
     },
-    "revision": 16,
+    "revision": 17,
     "runScript": {
         "fileName": ""
     },

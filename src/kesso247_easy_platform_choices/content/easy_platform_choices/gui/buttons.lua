@@ -15,13 +15,16 @@
 -- buttons.plan(entries, prev)   -> which terminal icon draws which buttons (see there)
 local P = "kesso247_easy_platform_choices::/easy_platform_choices/gui/"
 local actions = require(P .. "actions.lua")
+local advice = require(P .. "advice.lua")
 local editor = require(P .. "editor.lua")
 local history = require(P .. "history.lua")
 local line = require(P .. "line.lua")
+local loops = require(P .. "k247_loop.lua")
 local log = require(P .. "log.lua")
 local look = require(P .. "look.lua")
 local platforms = require(P .. "platforms.lua")
 local settings = require(P .. "settings.lua")
+local traffic = require(P .. "traffic.lua")
 
 local buttons = {}
 
@@ -35,6 +38,19 @@ local CHECK = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_ch
 local PASSENGER = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_passenger.tga"
 local CARGO = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_cargo.tga"
 local UNDO = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_undo.tga"
+local RETURN = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_return.tga"
+local OPPOSITE = { cw = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_loop_cw.tga",
+	ccw = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_loop_ccw.tga" } -- by the way the new line goes
+local STAR = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_star.tga"
+local WARNING = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_warning.tga"
+local LINE_ICON = "kesso247_easy_platform_choices::/easy_platform_choices/gui/epc_line.tga"
+-- the tag with the number of other lines: fill and text by traffic.level, or plain
+local LOAD = {
+	free = { { 0.36, 0.75, 0.42, 1 }, { 0.08, 0.08, 0.08, 1 } },
+	shared = { { 0.96, 0.75, 0.26, 1 }, { 0.08, 0.08, 0.08, 1 } },
+	crowded = { { 0.80, 0.20, 0.17, 1 }, { 1, 1, 1, 1 } },
+	plain = { { 0.08, 0.11, 0.15, 1 }, { 1, 1, 1, 1 } },
+}
 local PER_ROW = 6
 
 -- the "Button size" setting: how much larger than normal a button is (buttons.css.lua has the same factors)
@@ -77,6 +93,7 @@ buttons.STAY = 1.4 -- icons that shared a row keep sharing it until this much fa
 -- over or right beside each other, often with the same platforms)
 buttons.BUTTON_W = 80
 buttons.ROW_H = 52
+buttons.LOAD_H = 16 -- added to it while the buttons show the lines per platform
 buttons.ICON_H = 70
 buttons.ROW_GAP = 80
 buttons.TOP_BAND = 24 -- icons this close to the top one count as top when picking the row's icon
@@ -96,9 +113,9 @@ end
 -- a bus stop beside a train platform, are compared by their icon boxes), or when their rows would overlap. A
 -- cluster's row is drawn by the icon that drew it before, else by a top icon near its middle, so it sits above
 -- the cluster. It has one button per platform, in platform order, so a platform with several icons in it gets one button.
--- scale: the buttons' size (buttons.SCALE), 1 when nil.
-function buttons.plan(entries, prev, scale)
-	scale = scale or 1
+-- scale: the buttons' size (buttons.SCALE), 1 when nil. row_h: a row's height, buttons.ROW_H when nil.
+function buttons.plan(entries, prev, scale, row_h)
+	scale, row_h = scale or 1, row_h or buttons.ROW_H
 	prev = prev or {}
 	local prev_host = prev.host_of or {}
 	local list = {}
@@ -180,7 +197,7 @@ function buttons.plan(entries, prev, scale)
 			local half = layout.per_row * buttons.BUTTON_W * scale / 2
 			local bottom = host.iy - buttons.ICON_H
 			c.host, c.keys = host, seen_key
-			c.box = { host.ix - half, bottom - layout.rows * buttons.ROW_H * scale, host.ix + half, bottom }
+			c.box = { host.ix - half, bottom - layout.rows * row_h * scale, host.ix + half, bottom }
 		end
 	end
 	-- join clusters of one station whose rows would overlap, until none do
@@ -393,7 +410,8 @@ local function update_screen()
 			end
 		end
 	end
-	local plan = buttons.plan(entries, plan_now, buttons.SCALE[settings.size()])
+	local plan = buttons.plan(entries, plan_now, buttons.SCALE[settings.size()],
+		buttons.ROW_H + (settings.traffic() and buttons.LOAD_H or 0))
 	local before, after = buttons.plan_text(plan_now), buttons.plan_text(plan)
 	plan_now = plan
 	if before ~= after then
@@ -531,6 +549,77 @@ local function click_alternatives(cp, group)
 	end
 end
 
+-- the return trip button: adds the way back (advice.return_trip, read afresh) at the end of the line
+local function click_return(cp)
+	pcall(function() cp.addStopHoveredStationRef:set(nil) end)
+	local ed = editor.snapshot(cp)
+	local trip = advice.return_trip(ed, function(group) return platforms.list(group, ed) end)
+	if trip == nil or ed.line == nil then return end
+	local last = ed.stops[advice.one_way(ed)]
+	for _, p in ipairs(platforms.list(last.group, ed)) do
+		if p.station == last.station and p.terminal == last.terminal then remember(ed, p) end
+	end
+	local details = {}
+	for i, p in ipairs(trip.stops) do details[i] = actions.details(p) end
+	line.append_stops(ed.line, details)
+	if trip.same > 0 then
+		cp.addFeedback(look.fill(_("epc_msg_return_same"), { count = trip.same }), "Warning", nil, 1)
+	end
+	if settings.debug() then
+		log.say("click: return trip, " .. #details .. " stops, " .. trip.same .. " on the same platform, before " .. path_text(ed))
+		settle = { cp = cp, frames = 20 }
+	end
+end
+
+local function codes() return { cw = _("epc_loop_cw"), ccw = _("epc_loop_ccw") } end
+
+-- the station groups the line stops at, in its order
+local function groups_of(ed)
+	local out = {}
+	for _, s in ipairs(ed.stops) do if s then out[#out + 1] = s.group end end
+	return out
+end
+
+local hints = {} -- hints_of below
+
+-- the opposite-loop button: asks first (the game's own question, as before deleting a line), then makes a new line that
+-- goes round the other way (advice.opposite). The line being edited stays as it is, and stays open.
+local function click_opposite(cp)
+	pcall(function() cp.addStopHoveredStationRef:set(nil) end)
+	local ed = editor.snapshot(cp)
+	local direction = loops.of_line(ed.line)
+	local plan = direction and advice.opposite(ed, function(group) return platforms.list(group, ed) end)
+	if not plan then return end
+	local entity, code = ed.line, codes()[advice.OTHER[direction]]
+	local name = advice.opposite_name(name_of(entity), direction, codes())
+	local names, details = {}, {}
+	for i, p in ipairs(plan.stops) do names[i], details[i] = name_of(p.group), actions.details(p) end
+	local question = look.fill(_("epc_ask_opposite"), { direction = code, name = name, list = table.concat(names, " - ") })
+	if plan.same > 0 then question = question .. " " .. look.fill(_("epc_ask_opposite_same"), { count = plan.same }) end
+	local answered = false
+	cp.addFeedback(question, "Question", { acceptText = _("epc_ask_opposite_yes"), onAccept = function()
+		if answered then return end
+		answered = true
+		local ok, err = pcall(function()
+			for _, p in ipairs(plan.stops) do -- the question can stay open while a station is rebuilt
+				local now = buttons.refresh(p, ed)
+				if now == nil or now.entity ~= p.entity then error("a station changed") end
+			end
+			line.create(entity, name, details, plan.from, function(success)
+				hints = {}
+				screen_version = screen_version + 1
+				if settings.debug() then log.say("opposite loop: " .. (success and "created " or "refused ") .. name) end
+				if success then cp.addFeedback(look.fill(_("epc_msg_opposite"), { name = name }), nil, nil, 1)
+				else cp.addFeedback(_("epc_err_opposite"), "Error", nil, 1) end
+			end)
+		end)
+		if not ok then
+			log.once("opposite loop failed: " .. tostring(err))
+			cp.addFeedback(_("epc_err_opposite"), "Error", nil, 1)
+		end
+	end }, 2)
+end
+
 -- the undo button: the line as it was before the last click of ours, and that stop selected again
 local function click_undo(cp)
 	pcall(function() cp.addStopHoveredStationRef:set(nil) end)
@@ -584,9 +673,29 @@ local function list_of(group, ed, sig)
 	sig = sig .. "|" .. buttons.structure_key(group) .. "|" .. settings.revision()
 	local hit = cache[group]
 	if hit and hit.sig == sig and renders - hit.at < 600 then return hit.list end
-	local list = platforms.list(group, ed)
+	local list = platforms.list(group, ed, path_text(ed) .. "|" .. tostring(ed.line) .. "|" .. math.floor(renders / 600))
 	cache[group] = { sig = sig, at = renders, list = list }
 	return list
+end
+
+-- the star and the wrong-side warnings for a group's list (advice.lua), kept while the list and the stop the next
+-- click is about stay the same
+local function hints_of(group, ed, list)
+	local at = tostring(ed.selected) .. "|" .. tostring(ed.moving)
+	local hit = hints[group]
+	if hit and hit.list == list and hit.at == at then return hit end
+	local known = {} -- a stop's position, read once
+	local function pos_of(stop)
+		if known[stop] == nil then known[stop] = platforms.position(stop) or false end
+		return known[stop] or nil
+	end
+	ed.loop = loops.of_line(ed.line)
+	local new = ed.loop and settings.return_trip() and advice.OTHER[ed.loop] or nil
+	if new and traffic.opposite(groups_of(ed), ed.line) then new = nil end -- the player has that line already
+	hit = { list = list, at = at, loop = ed.loop, opposite = new, star = settings.suggest() and advice.suggest(ed, list, pos_of) or nil,
+		wrong = settings.facing() and advice.wrong_side(ed, list, pos_of) or {} }
+	hints[group] = hit
+	return hit
 end
 
 -- everything the buttons depend on, so an icon re-renders when it changes (read in a step timer: engine
@@ -648,7 +757,10 @@ local function register()
 		-- line 1: number, "alt", no-entry sign, arrow; line 2 (rail): the platform length, small. Narrow, so
 		-- neighboring platforms' buttons overlap less (run 3)
 		local top = {}
-		if b.symbol == "check" then top[1] = icon("epc-lead-", CHECK) end -- color-blind mode: this stop's platform
+		if params.star then top[1] = icon("epc-lead-", STAR, { 1, 1, 1, 1 }) end -- own colors, like the warning
+		if params.wrong then top[#top + 1] = icon("epc-lead-", WARNING, { 1, 1, 1, 1 })
+		end
+		if b.symbol == "check" then top[#top + 1] = icon("epc-lead-", CHECK) end -- color-blind mode: this stop's platform
 		top[#top + 1] = builtin.TextView{ meta = { class = buttons.NUMBER_CLASS[size], styleSheet = fg },
 			text = tostring(p.flat) }
 		if b.mark == "alt" then
@@ -675,6 +787,19 @@ local function register()
 			lines[#lines + 1] = builtin.BoxLayout{ meta = { class = "epc-line" },
 				orientation = builtin.type.Orientation.Horizontal, children = second }
 		end
+		if params.load then
+			local colors = LOAD[params.load]
+			lines[#lines + 1] = builtin.Component{
+				meta = { class = "epc-load-" .. size, styleSheet = style{ backgroundColor1 = colors[1] } },
+				layout = builtin.BoxLayout{ meta = { class = "epc-line" }, orientation = builtin.type.Orientation.Horizontal,
+					children = {
+						builtin.ImageView{ meta = { class = "epc-load-icon-" .. size, styleSheet = style{ color = colors[2] } },
+							path = LINE_ICON, scaling = builtin.type.ImageViewScaling.AutoFit },
+						builtin.TextView{ meta = { class = "epc-load-num-" .. size, styleSheet = style{ color = colors[2] } },
+							text = tostring(#p.lines) },
+					} },
+			}
+		end
 		local inner = builtin.BoxLayout{ children = lines }
 		-- an alternative: dark fill with a one-pixel border in the line color (borderImage, as the game draws its
 		-- own stop numbers); every button gets an explicit border color, transparent when it has none (probe A12)
@@ -683,6 +808,18 @@ local function register()
 		for i, line in ipairs(b.tooltip or { { text = b.tooltip_key } }) do
 			tip[i] = (line.label and (_(line.label) .. " ") or "")
 				.. look.fill(_(line.text), { stop = line.stop, name = name_of(line.group) })
+		end
+		-- a blank row between what the clicks do, the advice and the other lines
+		if params.star or params.wrong then tip[#tip + 1] = " " end
+		if params.star then tip[#tip + 1] = _(params.star == "direction" and "epc_tip_star_way" or "epc_tip_star") end
+		if params.wrong then
+			tip[#tip + 1] = params.wrong == true and _("epc_tip_wrong_side")
+				or _("epc_tip_wrong_side") .. " " .. look.fill(_("epc_tip_right_side"), { number = params.wrong })
+		end
+		if params.load then
+			tip[#tip + 1] = " "
+			tip[#tip + 1] = #p.lines == 0 and _("epc_tip_free")
+				or look.fill(_("epc_tip_lines"), { list = traffic.names(p.lines) })
 		end
 		-- each clickable in its own HudIconChildConfig, as the game's own HUD buttons are
 		local function hud(item)
@@ -703,7 +840,7 @@ local function register()
 		return builtin.BoxLayout{}
 	end)
 
-	-- a button at the end of a row that isn't a platform: "+3 alt" (params.text) or undo (params.image). onClick(cp) runs
+	-- a button at the end of a row that isn't a platform: "+3 alt" (params.text) or undo (params.image), or both. onClick(cp) runs
 	-- on the main thread.
 	local Extra = react.RegisterRecipe("EpcRowButton", function(params)
 		local group, cp = params.group, params.cp
@@ -721,14 +858,17 @@ local function register()
 		local ok, node = pcall(function()
 			local size = params.size or "normal"
 			local fg = style{ color = { 1, 1, 1, 1 } }
-			local content = params.image and builtin.ImageView{ meta = { class = "epc-only-" .. size, styleSheet = fg },
+			local both = params.image and params.text
+			local picture = params.image and builtin.ImageView{ meta = { class = (both and "epc-loop-" or "epc-only-") .. size, styleSheet = fg },
 				path = params.image, scaling = builtin.type.ImageViewScaling.AutoFit }
-				or builtin.TextView{ meta = { class = "epc-extra-" .. size, styleSheet = fg }, text = params.text }
+			local label = params.text and builtin.TextView{ meta = { class = "epc-extra-" .. size, styleSheet = fg }, text = params.text }
 			return builtin.BoxLayout{ children = {
 				builtin.HudIconChildConfig{ selectorSupport = false, overrideSelectionDetails = true, item = builtin.Button{
 					meta = { tooltip = params.tooltip, class = "epc-btn, epc-btn-" .. size,
 						styleSheet = style{ backgroundColor1 = { 0.14, 0.19, 0.26, 0.94 }, borderColor = { 0, 0, 0, 0 } } },
-					content = builtin.BoxLayout{ meta = { class = "epc-line" }, children = { content } },
+					content = builtin.BoxLayout{ meta = { class = "epc-line" },
+						orientation = builtin.type.Orientation.Horizontal,
+						children = both and { picture, label } or { picture or label } },
 					onClick = function() safely(params.name .. " click", params.onClick, cp) end,
 				} },
 			} }
@@ -840,7 +980,12 @@ local function register()
 			for _, k in ipairs(row) do drawn[#drawn + 1] = by_key[k] end
 		end
 		local nodes, drawn_flat = {}, {}
-		local goods_on = settings.goods()
+		local goods_on, load_mode = settings.goods(), settings.traffic()
+		local ok_hints, hint = pcall(hints_of, group, ed, list) -- extras: without them the buttons still work
+		if not ok_hints then
+			log.once("no suggestions: " .. tostring(hint))
+			hint = { wrong = {} }
+		end
 		for _, p in ipairs(drawn) do
 			drawn_flat[p.flat] = true
 			local b = look.button(ed, p, mods, symbols)
@@ -849,8 +994,14 @@ local function register()
 				seen[key_of(p)] = p
 				rotation = angle[key_of(p)]
 			end
-			nodes[#nodes + 1] = Button{ meta = { localKey = key_of(p) .. ":" .. size .. ":" .. tostring(goods_on) .. ":" .. b.key },
-				cp = cp, p = p, b = b, rotation = rotation, size = size, goods = goods_on and p.goods or nil }
+			local star = hint.star and hint.star.flat == p.flat and (hint.star.direction and "direction" or "lines") or nil
+			local wrong = hint.wrong[p.flat]
+			if wrong == false then wrong = true end -- no platform here faces the right way
+			local load = load_mode and (load_mode == "color" and traffic.level(p.lines) or "plain") or nil
+			nodes[#nodes + 1] = Button{ meta = { localKey = table.concat({ key_of(p), size, tostring(goods_on), b.key,
+				tostring(star), tostring(wrong), tostring(load) }, ":") },
+				cp = cp, p = p, b = b, rotation = rotation, size = size, goods = goods_on and p.goods or nil,
+				star = star, wrong = wrong, load = load }
 		end
 		if #nodes == 0 then return nil end
 		local layout = buttons.row_layout(#nodes)
@@ -867,6 +1018,28 @@ local function register()
 				tooltip = alt.reason and look.fill(_("epc_err_" .. alt.reason), { number = alt.main.flat })
 					or look.fill(_("epc_tip_all"), { stop = alt.stop, list = names }),
 				onClick = function(c) click_alternatives(c, group) end }
+		end
+		-- the way back, or for a loop a line the other way round, beside the line's last stop
+		local last = ed.line and m[1] == "SEGMENT" and settings.return_trip() and advice.one_way(ed)
+		if last and (hint.opposite or not hint.loop) and ed.stops[last].group == group then
+			local here = false
+			for _, p in ipairs(drawn) do
+				here = here or (p.station == ed.stops[last].station and p.terminal == ed.stops[last].terminal)
+			end
+			local names = {}
+			for i = last - 1, 1, -1 do
+				if ed.stops[i] then names[#names + 1] = name_of(ed.stops[i].group) end
+			end
+			if here and hint.opposite then
+				local code = codes()[hint.opposite]
+				extras[#extras + 1] = Extra{ meta = { localKey = "opposite:" .. group .. ":" .. size .. ":" .. hint.opposite },
+					name = "opposite loop", group = group, cp = cp, size = size, image = OPPOSITE[hint.opposite], text = "+ " .. code,
+					tooltip = look.fill(_("epc_tip_opposite"), { direction = code }), onClick = click_opposite }
+			elseif here then
+				extras[#extras + 1] = Extra{ meta = { localKey = "return:" .. group .. ":" .. size }, name = "return trip",
+					group = group, cp = cp, size = size, image = RETURN,
+					tooltip = look.fill(_("epc_tip_return"), { list = table.concat(names, " - ") }), onClick = click_return }
+			end
 		end
 		if undo and drawn_flat[undo.at.flat] then
 			extras[#extras + 1] = Extra{ meta = { localKey = "undo:" .. group .. ":" .. size }, name = "undo", group = group,
