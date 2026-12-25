@@ -29,7 +29,7 @@ local BUTTON_GAP = 4
 local MIN_BUTTON = 116 -- of a row with three values, all in
 
 local LABEL_GAP = 24
-local MIN_LABEL = 520 -- room for the help under a setting's name; both grow with the text size
+local MIN_LABEL = 520 -- room for the help under a setting's name
 
 -- the Help tab's rows: { label (a strings.json key), plain (a fixed text) or image (and its color), text, on (a
 -- function: false when the player switched it off) }
@@ -146,8 +146,7 @@ end
 -- the widths the rows use in the game's language: { label, buttons } for the settings and { name, text } for the
 -- help. Both kinds of row are equally wide, so the window keeps its size from tab to tab.
 local function measure()
-	local scale = text_width.font_size() / 14
-	local label, button = math.ceil(MIN_LABEL * scale), math.ceil(MIN_BUTTON * scale)
+	local label, button = MIN_LABEL, MIN_BUTTON
 	for _i, group in ipairs(settings.groups()) do
 		for _j, setting in ipairs(group.settings) do
 			label = math.max(label, width_of(_(setting.name)))
