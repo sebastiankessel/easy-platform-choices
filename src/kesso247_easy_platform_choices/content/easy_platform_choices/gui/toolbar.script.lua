@@ -40,7 +40,9 @@ local function icon()
 	return builtin.TextView{ text = "EPC" }
 end
 
+-- with the panel running (and icons shown there), one window has the settings: the panel's
 local function open()
+	if client.open() then return end
 	local ok, err = pcall(function() require(P .. "settings_window.lua").open() end)
 	if not ok then log.once("could not open the settings: " .. tostring(err)) end
 end

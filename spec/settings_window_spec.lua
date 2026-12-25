@@ -299,6 +299,21 @@ describe("with K247 Control Panel", function()
 		instance.step()
 		assert.are.equal(1, #instance.render().children)
 	end)
+	it("opens the panel's page when the panel shows the icons, else its own window", function()
+		mock.mod_params({ [OWN] = {}, [PANEL] = {} })
+		local instance = button()
+		local asked, opens = nil, true
+		hub().panel = { api = 1, ready = true, hide_icons = function() return false end,
+			open = function(id) asked = id return opens end }
+		instance.step()
+		local node = instance.render()
+		node.children[1].onClick()
+		assert.are.equal(OWN, asked)
+		assert.are.equal(0, windows.added)
+		opens = false
+		node.children[1].onClick()
+		assert.are.equal(1, windows.added)
+	end)
 	it("keeps its button without the panel", function()
 		local _i, node = button()
 		assert.are.equal(1, #node.children)
