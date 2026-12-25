@@ -161,11 +161,14 @@ describe("the v1.3 settings", function()
 	it("have the same keys, values and defaults in mod.json and in the window", function()
 		mock.mod_params(false)
 		local params = require("json").read("src/" .. OWN .. "/mod.json").params
-		local list = settings.list()
-		assert.are.equal(#params, #list)
-		for i, param in ipairs(params) do
-			local s = list[i]
-			assert.are.equal(param.key, s.key)
+		local by_key, count = {}, 0
+		for _i, group in ipairs(settings.groups()) do
+			for _j, s in ipairs(group.settings) do by_key[s.key], count = s, count + 1 end
+		end
+		assert.are.equal(#params, count)
+		for _i, param in ipairs(params) do
+			local s = by_key[param.key]
+			assert.is_truthy(s, param.key)
 			assert.are.equal(param.defaultIndex + 1, settings.current(s.key))
 			assert.are.equal(#param.values, #s.options)
 			for _i, option in ipairs(s.options) do

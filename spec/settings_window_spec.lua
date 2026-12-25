@@ -35,26 +35,40 @@ local function setup()
 			windows.removed = windows.removed + 1
 		end,
 	}
+	api.type = { Vec4f = { new = function(...) return { ... } end } }
 	GAME_MODULES = {}
 	GAME_MODULES["::/gui/main/react.lua"] = fake.react
 	GAME_MODULES["::/gui/main/builtin.lua"] = { BoxLayout = made("BoxLayout"), Button = made("Button"),
-		TextView = made("TextView"), ImageView = made("ImageView"), Window = made("Window"),
+		TextView = made("TextView"), Component = made("Component"), ImageView = made("ImageView"), Window = made("Window"),
 		type = { Orientation = { Horizontal = "h", Vertical = "v" }, ImageViewScaling = {} } }
 	GAME_MODULES["::/gui/main/styleutil.tl"] = { makeStyle = function(t) return t end }
 	GAME_MODULES["::/gui/main/main_mod_button_area.tl"] = { MainModButtonAreaExtension = "area" }
 	GAME_MODULES["::/gui/main/game_react_globals.tl"] = { getDefaultWindowApi = function() return windows.api end }
 end
 
--- the setting rows of the window's content, as { label, buttons }
+-- the open page: a line of text, then headings and strips
+local function page(node) return node.children[1].layout.children[3].children end
+
+local function tab(node, i) return node.children[1].layout.children[1].children[2 * i - 1] end
+
+-- the setting rows of the window's content by the setting's name: { buttons, width }
 local function rows(node)
-	local out = {}
-	for _i, child in ipairs(node.children) do
-		if child.kind == "BoxLayout" then
-			local r = { label = child.children[1].text, buttons = {} }
-			for _j, c in ipairs(child.children) do
-				if c.kind == "Button" then r.buttons[#r.buttons + 1] = c end
+	local out = { count = 0 }
+	for _i, strip in ipairs(page(node)) do
+		if strip.kind == "Component" then
+			local cells = strip.layout.children
+			local name, help = cells[1].children[1], cells[1].children[2]
+			local r = { buttons = {}, width = name.meta.styleSheet.size[1], help = help }
+			for j = 2, #cells do
+				local c = cells[j]
+				r.width = r.width + c.meta.styleSheet.size[1]
+				if c.kind == "Button" then
+					r.buttons[#r.buttons + 1] = c
+					r.width = r.width + 16 -- what the game adds to a button
+				end
 			end
-			out[#out + 1] = r
+			out[name.text] = r
+			out.count = out.count + 1
 		end
 	end
 	return out
@@ -114,15 +128,114 @@ describe("the settings window", function()
 		local settings = load_mod("settings")
 		local instance = fake.mount(load_mod("settings_window").Content)
 		local list = rows(instance.render())
-		assert.are.equal(#settings.list(), #list)
-		assert.are.equal("epc_ms_on", chosen(list[1]))
-		assert.are.equal("epc_ms_all_same", chosen(list[4]))
-		assert.are.equal("epc_ms_off", chosen(list[8]))
-		list[1].buttons[1].onClick() -- Off
+		assert.are.equal(11, list.count)
+		assert.are.equal("epc_ms_on", chosen(list.epc_ms_ctrl))
+		assert.are.equal("epc_ms_all_same", chosen(list.epc_ms_all))
+		assert.are.equal("epc_ms_off", chosen(list.epc_ms_hide))
+		assert.are.equal("epc_ms_ctrl_help", list.epc_ms_ctrl.help.text)
+		assert.are.equal("font-scale-small", list.epc_ms_ctrl.help.meta.class)
+		assert.are.equal("epc_ms_ctrl_desc", list.epc_ms_ctrl.help.meta.tooltip)
+		list.epc_ms_ctrl.buttons[1].onClick() -- Off
 		assert.is_true(instance.dirty)
 		assert.is_false(settings.modifiers().ctrl)
-		assert.are.equal("epc_ms_off", chosen(rows(instance.render())[1]))
-		list[8].buttons[2].onClick() -- On
+		assert.are.equal("epc_ms_off", chosen(rows(instance.render()).epc_ms_ctrl))
+		list.epc_ms_hide.buttons[2].onClick() -- On
 		assert.is_true(settings.hide_unusable())
+	end)
+
+	it("has a Help tab that names every click and icon, and marks what is switched off", function()
+		local settings = load_mod("settings")
+		local instance = fake.mount(load_mod("settings_window").Content)
+		tab(instance.render(), 2).onClick()
+		local function texts()
+			local out, count = {}, 0
+			for _i, strip in ipairs(page(instance.render())) do
+				if strip.kind == "Component" then
+					local cells = strip.layout.children
+					out[cells[3].text], count = cells[1], count + 1
+				end
+			end
+			return out, count
+		end
+		local help, count = texts()
+		assert.are.equal(13, count)
+		assert.are.equal("epc_tip_shift", help.epc_help_shift.text)
+		local image = help.epc_help_arrow.children[1].path
+		read_file("src/" .. OWN .. "/content" .. image:match("::(.*)%.tga$") .. "@2x.tga")
+		settings.switch("epc_shift", 2)
+		assert.is_truthy(texts()["epc_help_shift (epc_ms_off)"])
+		tab(instance.render(), 1).onClick()
+		assert.are.equal(11, rows(instance.render()).count)
+	end)
+
+	it("has rows of one width in every language, with room for each text", function()
+		local strings = require("json").read("src/" .. OWN .. "/strings.json")
+		local window = load_mod("settings_window")
+		local keep = _
+		for lang, texts in pairs(strings) do
+			_ = function(key) return texts[key] or key end -- luacheck: ignore 121
+			local ok, err = pcall(function()
+				local width
+				for name, r in pairs(rows(fake.mount(window.Content).render())) do
+					if name ~= "count" then
+						width = width or r.width
+						assert.are.equal(width, r.width)
+						-- every line of the explanation fits under the name (small text: 0.9 of body text)
+						local room, lines = r.help.meta.styleSheet.size[1], 0
+						for line in r.help.text:gmatch("[^\n]+") do
+							lines = lines + 1
+							assert.is_true(window.width_of(line) * 0.9 <= room + 1, lang .. " " .. line)
+						end
+						assert.is_true(lines <= 4, lang .. " " .. name .. ": " .. lines .. " lines")
+						for _i, b in ipairs(r.buttons) do
+							assert.is_true(b.meta.styleSheet.size[1] >= window.width_of(b.content.text), lang .. " " .. b.content.text)
+						end
+					end
+				end
+				-- the help's rows: as wide, the text fits, no colon left at the end of a click's name
+				local instance = fake.mount(window.Content)
+				tab(instance.render(), 2).onClick()
+				for _i, strip in ipairs(page(instance.render())) do
+					if strip.kind == "Component" then
+						local first, space, value = table.unpack(strip.layout.children)
+						local first_width = first.text and first.meta.styleSheet.size[1]
+							or first.children[1].meta.styleSheet.size[1] + first.children[2].meta.styleSheet.size[1]
+						local value_width = value.meta.styleSheet.size[1]
+						assert.are.equal(width, first_width + space.meta.styleSheet.size[1] + value_width)
+						assert.is_true(value_width >= window.width_of(value.text), lang .. " " .. value.text)
+						assert.is_falsy(first.text and (first.text:find(":", 1, true) or first.text:find("：", 1, true)), first.text)
+					end
+				end
+			end)
+			_ = keep -- luacheck: ignore 121
+			assert.is_true(ok, lang .. ": " .. tostring(err))
+		end
+	end)
+
+	it("breaks lines at spaces, and between Chinese or Japanese characters", function()
+		local wrap = load_mod("settings_window").wrap
+		assert.are.equal("one two\nthree", wrap("one two three", 60))
+		assert.are.equal("Größe\nändern", wrap("Größe ändern", 60)) -- never inside a word with accents
+		assert.are.equal("설정을\n바꾸면", wrap("설정을 바꾸면", 60)) -- Korean has spaces
+		assert.are.equal("单击站台\n按钮后", wrap("单击站台按钮后", 60))
+		assert.are.equal("单击站\n台。按钮", wrap("单击站台。按钮", 57)) -- no line starts with a full stop
+		assert.are.equal("记录在\n（stdout.txt）中", wrap("记录在（stdout.txt）中", 130)) -- a file name stays whole
+	end)
+
+	it("explains each value of a setting with three, by the names on its buttons", function()
+		local settings = load_mod("settings")
+		for lang, texts in pairs(require("json").read("src/" .. OWN .. "/strings.json")) do
+			for _i, group in ipairs(settings.groups()) do
+				for _j, setting in ipairs(group.settings) do
+					assert.is_true(texts[setting.help] ~= texts[setting.name])
+					if #setting.options == 3 then
+						for _k, option in ipairs(setting.options) do
+							assert.is_truthy(texts[setting.help]:find(texts[option.label], 1, true),
+								lang .. " " .. setting.help .. " lacks " .. texts[option.label])
+						end
+					end
+				end
+			end
+		end
 	end)
 end)

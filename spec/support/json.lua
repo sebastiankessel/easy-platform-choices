@@ -1,5 +1,6 @@
 --- A small JSON reader for the specs (mod.json, modinfo.json, strings.json). Not shipped.
 local json = {}
+local utf8_char = utf8.char -- setup.lua takes utf8 away once this file is loaded
 
 local function decode(s)
 	local pos = 1
@@ -25,7 +26,7 @@ local function decode(s)
 				local map = { n = "\n", t = "\t", r = "\r", b = "\b", f = "\f", ['"'] = '"', ["\\"] = "\\", ["/"] = "/" }
 				if e == "u" then
 					local code = tonumber(s:sub(pos + 2, pos + 5), 16)
-					out[#out + 1] = utf8.char(code)
+					out[#out + 1] = utf8_char(code)
 					pos = pos + 6
 				else
 					out[#out + 1] = map[e] or fail("bad escape")

@@ -18,8 +18,9 @@ local function files()
 	return list_files(MOD)
 end
 
+-- a text's length in characters: every byte that doesn't continue one
 local function utf8_len(s)
-	return utf8.len(s) or #s
+	return select(2, s:gsub("[^\128-\191]", ""))
 end
 
 describe("mod.json", function()

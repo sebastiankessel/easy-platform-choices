@@ -53,7 +53,11 @@ Passed in the game, reported by Seb on 2026-12-24 (v1.3.0, revision 16; tested f
 
 - **Icon**: a "1" with an arrow in the mod buttons at the top of the screen, sharp, same size as the ones next to it.
 - **Window**: the icon opens it and closes it again; X, Esc and right-click close it, and the icon opens it after that.
-  All 11 settings fit, with their values lined up. The mouse on a setting shows what it does.
+  All 11 settings fit, in four groups, with margins and the buttons lined up at both sides. The mouse on a setting shows what it does.
+- **Explanations**: each setting has one under its name, in small gray text, at most four lines, not cut off and not under
+  the buttons. The whole window fits on the screen. The tooltips still show the longer text.
+- **Help tab**: says what each click and icon does, in the same look. The window keeps its width from tab to tab. Switch
+  Shift + click off: its line in the help turns gray and says (Off).
 - **Switching**: button size, hide unusable and color-blind mode change the buttons on the map at once.
 - **Saving**: switch two settings, save, load: both stay. Debug log is back to its starting value.
 - **Earlier choices**: a save with settings changed in the Mod Settings window keeps them.
