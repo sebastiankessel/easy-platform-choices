@@ -30,6 +30,16 @@
   with a caret; hover one to open its row, move away and it folds back. One-platform stations keep their button.
 - The game's own behavior is untouched: Scramjet's plate, a normal station click, the stop-move mode.
 
+## v2.0.1 check: demolished station (not tested in the game yet)
+
+On a copy of a save, with a train line that has vehicles and stops at stations A and B:
+
+- Demolish A. Open B's station window, then open the line in the line manager and edit it. The game keeps running.
+- B's buttons are there and work. The stop at A is still on the line; the mod doesn't change it.
+- Repeat where A has two stations in its group and only one is demolished, and where only a platform that the line has
+  as an alternative is removed.
+- A healthy line still shows the no-entry sign on a track too short for its trains.
+
 ## v1.3 checks
 
 Passed in the game, reported by Seb on 2026-12-24 (v1.3.0, revision 16; tested from the shorter list on PR 23).

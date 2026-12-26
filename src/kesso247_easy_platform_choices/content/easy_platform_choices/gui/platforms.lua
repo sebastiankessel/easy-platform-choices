@@ -57,14 +57,47 @@ local function goods_of(ed)
 	return goods
 end
 
+-- whether 0-based `index` is in `list`
+local function in_range(index, list)
+	return list ~= nil and index ~= nil and index >= 0 and index < #list
+end
+
+--- Whether the game's functions that take a line and a stop index (0-based) can be asked about this stop: the line has
+-- it, and its platform and every alternative still exist. After a station is demolished its stop stays on the line at
+-- station -1, terminal -1, and checkLineStopForVehicleOverlength then crashes the whole game, which no pcall catches
+-- (build 40464). Reads the game's own line, as those functions do. Ask right before each call; never keep the answer.
+function platforms.stop_is_safe(line, stop0)
+	local ok, safe = pcall(function()
+		local c = component(line, "LINE")
+		if c == nil or not in_range(stop0, c.stops) then return false end
+		local stop = c.stops[stop0 + 1]
+		local sg = component(stop.stationGroup, "STATION_GROUP")
+		if sg == nil then return false end
+		local function exists(station0, terminal0)
+			if not in_range(station0, sg.stations) then return false end
+			local st = component(sg.stations[station0 + 1], "STATION")
+			return st ~= nil and in_range(terminal0, st.terminals)
+		end
+		if not exists(stop.station, stop.terminal) then return false end
+		for _, a in ipairs(stop.alternativeTerminals or {}) do
+			if not exists(a.station, a.terminal) then return false end
+		end
+		return true
+	end)
+	return ok and safe
+end
+
 -- {"s0:t0" = true}: this group's terminals too short for the line's vehicles, checked at the line's first stop
--- in the group. Only for a saved line: the check reads the game's line, not the one being edited.
+-- in the group. Only for a saved line: the check reads the game's line, not the one being edited. {} (no warning) when
+-- that line's stop isn't safe to ask about, or is at another station because the edit isn't in the game yet.
 local function too_short_of(ed, group)
 	if ed.line == nil then return {} end
 	local stop0 = 0
 	for _, s in ipairs(ed.stops or {}) do
 		if s then
 			if s.group == group then
+				if not platforms.stop_is_safe(ed.line, stop0)
+					or component(ed.line, "LINE").stops[stop0 + 1].stationGroup ~= group then return {} end
 				local ok, res = pcall(api.engine.system.transportVehicleSystem.checkLineStopForVehicleOverlength, ed.line,
 					stop0)
 				local out = {}

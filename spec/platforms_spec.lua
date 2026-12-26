@@ -84,6 +84,10 @@ describe("platforms.list", function()
 			false,
 			{ group = 100, station = 1, terminal = 1, alts = {} },
 		} })
+		mock.line(77, { stops = {
+			{ stationGroup = 200, station = 0, terminal = 0 },
+			{ stationGroup = 100, station = 0, terminal = 0 },
+		} })
 		mock.overlength(77, 1, { { station = 0, terminal = 1 } })
 		local list = platforms.list(100, line)
 		assert.is_true(list[1].usable)
@@ -220,5 +224,125 @@ describe("platforms on two-way tracks", function()
 		assert.are.same({ x = -1, y = 0 }, list[1].tangent)
 		assert.are.same({ x = 1, y = 0 }, list[2].tangent)
 		assert.is_nil(list[1].street)
+	end)
+end)
+
+-- The game's checkLineStopForVehicleOverlength takes the whole game down on a stop whose station or platform is gone
+-- (build 40464). pcall doesn't help, so the mod must not make the call.
+describe("the length check on a line with a demolished station", function()
+	local platforms
+	before_each(function()
+		mock.reset()
+		unload_mod()
+		platforms = load_mod("platforms")
+		mock.station_group(100, { 101, 102 })
+		mock.station(101, 100, 1, { pax(), pax() }, { { RAIL }, { RAIL } })
+		mock.station(102, 100, 2, { pax() }, { { RAIL } })
+		mock.station_group(200, { 201 })
+		mock.station(201, 200, 1, { pax() }, { { RAIL } })
+	end)
+
+	-- the saved line 77 calls at group 200, then at `stop`; the editor has the line's second stop at group 100
+	local function saved(stop)
+		stop.stationGroup = stop.stationGroup or 100
+		mock.line(77, { stops = { { stationGroup = 200, station = 0, terminal = 0 }, stop } })
+		mock.overlength(77, 1, { { station = 0, terminal = 1 } })
+	end
+
+	local function list()
+		return platforms.list(100, ed({ line = 77, stops = {
+			{ group = 200, station = 1, terminal = 1, alts = {} },
+			{ group = 100, station = 1, terminal = 1, alts = {} },
+		} }))
+	end
+
+	-- every platform is still there and usable, and the game was not asked
+	local function assert_no_check(expected)
+		local got = list()
+		assert.are.same({}, mock.state.crashes)
+		assert.are.same({}, mock.state.overlength_calls)
+		assert.are.equal(expected or 3, #got)
+		for _, p in ipairs(got) do assert.is_true(p.usable) end
+	end
+
+	it("asks the game about a healthy stop, alternatives included", function()
+		saved({ station = 0, terminal = 0, alternativeTerminals = { { station = 1, terminal = 0 } } })
+		local got = list()
+		assert.are.same({}, mock.state.crashes)
+		assert.are.same({ "77:1" }, mock.state.overlength_calls)
+		assert.are.equal("too_short", got[2].reason)
+	end)
+
+	it("skips a stop at -1/-1 whose group has no station left", function()
+		mock.station_group(100, {})
+		saved({ station = -1, terminal = -1 })
+		assert_no_check(0)
+	end)
+
+	it("skips a stop at -1/-1 when the group has other stations left", function()
+		saved({ station = -1, terminal = -1 })
+		assert_no_check()
+	end)
+
+	it("skips a stop whose terminal alone is -1", function()
+		saved({ station = 0, terminal = -1 })
+		assert_no_check()
+	end)
+
+	it("skips a station index past the end of the group", function()
+		saved({ station = 2, terminal = 0 })
+		assert_no_check()
+	end)
+
+	it("skips a terminal index past the end of the station", function()
+		saved({ station = 1, terminal = 1 })
+		assert_no_check()
+	end)
+
+	it("skips a stop whose station entity is gone while the group still lists it", function()
+		mock.remove(102)
+		saved({ station = 1, terminal = 0 })
+		assert_no_check(2)
+	end)
+
+	it("skips a stop with a stale alternative, whichever one it is", function()
+		for _, stale in ipairs({ { station = -1, terminal = -1 }, { station = 2, terminal = 0 },
+			{ station = 1, terminal = 1 } }) do
+			saved({ station = 0, terminal = 0, alternativeTerminals = { { station = 0, terminal = 1 }, stale } })
+			assert_no_check()
+		end
+	end)
+
+	it("skips a stop the saved line doesn't have yet", function()
+		mock.line(77, { stops = { { stationGroup = 200, station = 0, terminal = 0 } } })
+		assert_no_check()
+	end)
+
+	it("skips a line that is gone", function()
+		assert_no_check()
+	end)
+
+	it("skips a saved stop at another station than the edited one", function()
+		saved({ stationGroup = 200, station = 0, terminal = 0 })
+		assert_no_check()
+	end)
+
+	it("looks again on every call: a stop that was fine can lose its station", function()
+		saved({ station = 0, terminal = 0 })
+		list()
+		assert.are.equal(1, #mock.state.overlength_calls)
+		mock.station_group(100, {})
+		list()
+		assert.are.equal(1, #mock.state.overlength_calls)
+		assert.are.same({}, mock.state.crashes)
+	end)
+
+	it("stop_is_safe says no to a negative index and to what can't be read", function()
+		saved({ station = 0, terminal = 0 })
+		assert.is_true(platforms.stop_is_safe(77, 1))
+		assert.is_false(platforms.stop_is_safe(77, -1))
+		assert.is_false(platforms.stop_is_safe(nil, 0))
+		mock.line(77, { stops = { { stationGroup = 100 } } })
+		assert.is_false(platforms.stop_is_safe(77, 0))
 	end)
 end)

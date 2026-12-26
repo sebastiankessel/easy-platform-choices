@@ -11,6 +11,21 @@ local function concat(...)
 	return table.concat(parts, "")
 end
 
+-- What the game's checkLineStopForVehicleOverlength needs, or it crashes to the desktop: the stop, its main terminal
+-- and its alternatives all exist.
+local function overlength_survives(state, line, stop0)
+	local function part(entity, name) return (state.components[entity or false] or {})[name] or {} end
+	local stop = (part(line, "LINE").stops or {})[stop0 + 1]
+	if stop == nil then return false end
+	local stations = part(stop.stationGroup, "STATION_GROUP").stations or {}
+	local used = { stop }
+	for _, a in ipairs(stop.alternativeTerminals or {}) do used[#used + 1] = a end
+	for _, u in ipairs(used) do
+		if (part(stations[u.station + 1], "STATION").terminals or {})[u.terminal + 1] == nil then return false end
+	end
+	return true
+end
+
 --- Starts an empty world: no entities, game time 0, a year of 60 000 ms, no mod params.
 function mock.reset()
 	local state = {
@@ -25,6 +40,8 @@ function mock.reset()
 		cargo_names = {},
 		carriers = {}, ---@type table<string, integer[]> "group:station0:terminal0" -> carriers
 		overlength = {}, ---@type table<string, {station: integer, terminal: integer}[]> "line:stop0" -> terminals
+		overlength_calls = {}, ---@type string[] "line:stop0" of each checkLineStopForVehicleOverlength call
+		crashes = {}, ---@type string[] the calls among them that take the real game down (build 40464)
 	}
 	mock.state = state
 	LOG = {}
@@ -66,6 +83,13 @@ function mock.reset()
 				transportVehicleSystem = {
 					getLineVehicles = function(line) return state.line_vehicles[line] or {} end,
 					checkLineStopForVehicleOverlength = function(line, stop0)
+						local call = line .. ":" .. stop0
+						table.insert(state.overlength_calls, call)
+						-- the mod may call this in a pcall, which would hide the error: specs check `crashes` too
+						if not overlength_survives(state, line, stop0) then
+							table.insert(state.crashes, call)
+							error("the game crashed: checkLineStopForVehicleOverlength(" .. call .. ")")
+						end
 						local out = {}
 						for _, t in ipairs(state.overlength[line .. ":" .. stop0] or {}) do out[t] = true end
 						return out
